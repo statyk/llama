@@ -155,7 +155,8 @@ Because a deterministic exclude must not silently vanish on a typo
 the file. `Criteria` itself stays lax (it is also built from LLM JSON and run
 `criteria.json`); the check lives in `load_profile` only. It covers the top level
 and `[criteria]`; keys inside nested tables (`[[criteria.setlist_constraints]]`) are
-out of scope. `llama profile list`
+out of scope. The legacy top-level `voice` key (from the retired DJ-voice feature) is still
+dropped silently, as `test_profile_legacy_voice_key_is_ignored` requires. `llama profile list`
 already prints `(invalid: ...)` rows, which is the rollout check (below).
 
 ### Roster build (profile runs and query runs)
@@ -202,8 +203,8 @@ matches no artist, so: every exclude identifier not in the unfiltered index
 (including a `ts-` key whose allowlist entry was renamed or removed) is printed on
 stdout in the run's roster echo as `excluded: ...; UNKNOWN: <id>` and also logged;
 it never fails the run (failing because something to be excluded is gone would be
-perverse). `profile artists <name>` (which loads the index already) marks unknown
-pins and excludes the same way.
+perverse). `profile artists <name>` loads the index to mark unknown pins and excludes
+the same way; if the index cannot load it prints the lists unmarked and says so.
 
 **Artifact and resume.** `ws.artists` holds the final rows (with `source`), written
 once after step 5; on resume the existing artifact is reused and neither LLM call
