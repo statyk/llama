@@ -13,7 +13,6 @@ temp shapes are cleaned here, never transmitter's `.piece-*.txt.*.tmp`. One run 
 a time: a non-blocking flock on `<emcee root>/pieces.lock` (local disk, not the
 share). No station lock: no package is touched.
 """
-import fcntl
 import hashlib
 import json
 import os
@@ -25,6 +24,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+
+try:
+    import fcntl  # POSIX only
+except ImportError:  # pragma: no cover - non-POSIX fallback
+    fcntl = None
 
 from emcee.audio import _encode_mp3
 from emcee.config import EmceeConfig
@@ -248,7 +252,8 @@ def run_command(config: EmceeConfig, folder: Path, presenter_id: str, *, max_tak
     fd = os.open(config.root / LOCK_NAME, os.O_CREAT | os.O_RDWR, 0o644)
     try:
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if fcntl is not None:  # non-POSIX: no lock (single-process behaviour)
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             echo("another emcee pieces is running")
             return 0
