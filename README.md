@@ -129,12 +129,13 @@ unsigned — verify them against `SHA256SUMS`. See
                                      # so a thinning pool fails loudly, never fades quietly
     llama profile add funky "funk, soul, R&B" --count 13 \
         --artists "Galactic, Lettuce, Soulive, Dumpstaphunk"
-                                     # pin the roster: runs skip the LLM artist matcher and
-                                     # search exactly these (test-drive with `llama artists`,
-                                     # freeze what you like; typos fail at add time)
-    llama profile artists funky       # view a profile's pinned roster
-    llama profile artists funky --set "Galactic, Lettuce, Soulive"
-                                     # re-pin it (validated against the index); --set "" clears
+                                     # pin artists: they are ADDED to what the LLM matcher finds
+                                     # (add --fixed for exactly these, no matcher; test-drive
+                                     # with `llama artists`; typos fail at add time)
+    llama profile artists funky       # view pins, excludes and flags (UNKNOWN: = not in the index)
+    llama profile artists funky --add "Soulive" --exclude "Phish" --fixed
+                                     # also --set/--remove/--unexclude/--open/--similar/
+                                     # --no-similar/--similar-limit N; validated against the index
     llama profile list                # every profile: name, count, query
     llama profile show sunday-dead-hour   # inspect one profile (read-only, no LLM call)
     llama get --profile sunday-dead-hour

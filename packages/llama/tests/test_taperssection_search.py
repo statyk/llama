@@ -246,7 +246,8 @@ def _execute(tmp_path, monkeypatch, criteria):
         raise AssertionError("nothing may run before the key check")
 
     monkeypatch.setattr(cli, "run_search", boom)
-    monkeypatch.setattr(cli, "run_discover", boom)
+    monkeypatch.setattr(cli, "make_providers", boom)  # so no LLM provider, let alone a call
+    monkeypatch.setattr(cli, "build_roster", boom)
     monkeypatch.setattr(cli, "run_winnow", boom)
     ws = RunWorkspace(tmp_path, "r1")
     cli._execute(config, _NoScrapeIA(), None, ws, criteria, count=1, auto=True,

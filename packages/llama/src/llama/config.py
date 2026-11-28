@@ -44,6 +44,7 @@ DEFAULT_TIERS = {
     "deep_research": "high",
     "brief": "high",
     "find_artists": "medium",
+    "find_similar_artists": "medium",
     "align_structure": "medium",
     "vet_research": "low",
     "adjudicate": "high",

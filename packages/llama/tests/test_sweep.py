@@ -32,6 +32,7 @@ from llama.sessions import (KIND_ARCHIVE, KIND_DOWNLOAD, KIND_LLM, KIND_OTHER,
                             STATE_INCOMPLETE, failure_record, iter_sessions,
                             mark_awaiting, mark_complete, mark_incomplete,
                             mark_paused, sweep_verdict)
+from llama.stages.discover import RosterResult
 from llama.workspace import RunWorkspace, write_artifact
 
 runner = CliRunner()
@@ -532,7 +533,9 @@ def test_no_matching_artists_marks_the_run_complete(tmp_path: Path, monkeypatch)
     monkeypatch.setattr(cli, "make_providers",
                         lambda config: collections.defaultdict(
                             lambda: FakeProvider(completes=["x"])))
-    monkeypatch.setattr(cli, "run_discover", lambda *a, **k: [])
+    monkeypatch.setattr(cli, "build_roster",
+                        lambda *a, **k: RosterResult(rows=[], discovered=True,
+                                                     excluded=[], unknown_excludes=[]))
     cli._execute(config, None, None, ws, Criteria(query="x", soft_preferences="folk"),
                  1, auto=True, human_gate=False)
     marker = _marker(ws)

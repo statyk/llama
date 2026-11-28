@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class SetlistConstraint(BaseModel):
@@ -33,16 +33,46 @@ class Criteria(BaseModel):
     # never reach the shortlist, so a drying-up profile comes back short and
     # says so instead of quietly shipping mediocre shows.
     min_quality_score: float = Field(default=6.0, ge=0, le=10)
-    # Pinned artist roster (LMA collection identifiers). Non-empty = skip the
-    # LLM artist matcher entirely and fan the search out over exactly these -
-    # deterministic runs for standing profiles.
+    # Pinned artist roster (LMA collection identifiers). Additive: the pins are
+    # unioned with whatever the LLM matcher finds, unless fixed_roster, which
+    # skips the matcher and searches exactly these.
     artists: list[str] = Field(default_factory=list)
+    # Artists never to include (LMA collection identifiers); must not overlap
+    # the pinned `artists`.
+    exclude_artists: list[str] = Field(default_factory=list)
+    # True = the pinned `artists` are the whole roster (requires pins).
+    fixed_roster: bool = False
+    # True = add artists similar to the pinned ones (requires pins; not
+    # compatible with fixed_roster).
+    similar_to_pinned: bool = False
+    similar_limit: int = Field(default=6, ge=1, le=20)
     # Profile that produced this session's criteria. None for one-off runs
     # (`llama get "query"`). Stamped by `llama get --profile` and read back
     # by `_execute` into `Provenance.profile` and `manifest.source.profile` -
     # the field the whole llama->emcee handoff rides on: emcee's `[assign]`
     # maps it to a presenter/title.
     profile: str | None = None
+
+    @model_validator(mode="after")
+    def _check_roster(self) -> "Criteria":
+        for field in ("artists", "exclude_artists"):
+            seen: set[str] = set()
+            for a in getattr(self, field):
+                if a in seen:
+                    raise ValueError(f"{field} lists {a!r} more than once")
+                seen.add(a)
+        both = [a for a in self.artists if a in set(self.exclude_artists)]
+        if both:
+            raise ValueError(
+                f"artists {both!r} are also in exclude_artists; "
+                "a pinned artist cannot be excluded")
+        if self.fixed_roster and not self.artists:
+            raise ValueError("fixed_roster requires pinned artists (artists is empty)")
+        if self.similar_to_pinned and self.fixed_roster:
+            raise ValueError("similar_to_pinned cannot be combined with fixed_roster")
+        if self.similar_to_pinned and not self.artists:
+            raise ValueError("similar_to_pinned requires pinned artists (artists is empty)")
+        return self
 
 
 class RecordingSummary(BaseModel):

@@ -75,3 +75,88 @@ def test_list_profiles_returns_name_and_profile_or_error_string(tmp_path: Path):
     by_name = dict(rows)
     assert isinstance(by_name["a"], Profile) and by_name["a"].criteria.query == "q1"
     assert isinstance(by_name["bad"], str)
+
+
+# --- additive roster fields -------------------------------------------------
+
+from pydantic import ValidationError  # noqa: E402
+
+
+def test_new_roster_fields_default_to_todays_behaviour():
+    c = Criteria(query="q")
+    assert c.exclude_artists == []
+    assert c.fixed_roster is False
+    assert c.similar_to_pinned is False
+    assert c.similar_limit == 6
+
+
+def test_criteria_rejects_pin_excluded_overlap():
+    with pytest.raises(ValidationError) as exc:
+        Criteria(query="q", artists=["A"], exclude_artists=["A"])
+    assert "'A'" in str(exc.value) and "exclude_artists" in str(exc.value)
+
+
+def test_criteria_rejects_fixed_without_pins():
+    with pytest.raises(ValidationError, match="fixed_roster"):
+        Criteria(query="q", fixed_roster=True)
+
+
+def test_criteria_rejects_similar_with_fixed():
+    with pytest.raises(ValidationError, match="similar_to_pinned"):
+        Criteria(query="q", artists=["A"], fixed_roster=True, similar_to_pinned=True)
+
+
+def test_criteria_rejects_similar_without_pins():
+    with pytest.raises(ValidationError, match="similar_to_pinned"):
+        Criteria(query="q", similar_to_pinned=True)
+
+
+def test_criteria_rejects_duplicate_pins():
+    with pytest.raises(ValidationError, match="'A'"):
+        Criteria(query="q", artists=["A", "A"])
+
+
+def test_criteria_rejects_duplicate_excludes():
+    with pytest.raises(ValidationError, match="'A'"):
+        Criteria(query="q", exclude_artists=["A", "A"])
+
+
+def test_similar_limit_bounds():
+    for bad in (0, 21):
+        with pytest.raises(ValidationError):
+            Criteria(query="q", similar_limit=bad)
+    for ok in (1, 20):
+        assert Criteria(query="q", similar_limit=ok).similar_limit == ok
+
+
+def test_similar_with_collection_is_allowed():
+    c = Criteria(query="q", collection="GratefulDead", artists=["A"], similar_to_pinned=True)
+    assert c.similar_to_pinned
+
+
+def test_save_profile_revalidates_and_writes_nothing(tmp_path: Path):
+    c = Criteria(query="q", artists=["A"], similar_to_pinned=True)
+    p = Profile(name="p", criteria=c)
+    path = save_profile(tmp_path, p)
+    before, mtime = path.read_bytes(), path.stat().st_mtime_ns
+    bad = p.model_copy(update={"criteria": c.model_copy(update={"artists": []})})
+    with pytest.raises(ProfileError):
+        save_profile(tmp_path, bad)
+    assert path.read_bytes() == before
+    assert path.stat().st_mtime_ns == mtime
+
+
+def test_load_profile_rejects_unknown_criteria_key(tmp_path: Path):
+    path = tmp_path / "profiles" / "t.toml"
+    path.parent.mkdir(parents=True)
+    path.write_text('name = "t"\n[criteria]\nquery = "q"\nexlude_artists = ["X"]\n')
+    with pytest.raises(ProfileError, match=r"criteria\.exlude_artists"):
+        load_profile(tmp_path, "t")
+
+
+def test_load_profile_rejects_unknown_top_level_key(tmp_path: Path):
+    path = tmp_path / "profiles" / "t.toml"
+    path.parent.mkdir(parents=True)
+    path.write_text('name = "t"\nnmae = "x"\n[criteria]\nquery = "q"\n')
+    with pytest.raises(ProfileError, match="nmae"):
+        load_profile(tmp_path, "t")

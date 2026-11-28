@@ -25,6 +25,7 @@ from llama.locks import Locked
 from llama.models import Candidate, Criteria, QualityAssessment, ShortlistEntry
 from llama.sessions import (STATE_COMPLETE, STATE_INCOMPLETE, STATE_PAUSED,
                             iter_sessions)
+from llama.stages.discover import RosterResult
 from llama.workspace import RunWorkspace
 
 NOW = datetime(2026, 9, 4, 8, 0, tzinfo=timezone.utc)
@@ -103,7 +104,7 @@ def _drive(tmp_path: Path, monkeypatch, process, pids, *,
     monkeypatch.setattr(cli, "process_show", _process_show)
 
     if discover is not None:
-        monkeypatch.setattr(cli, "run_discover", discover)
+        monkeypatch.setattr(cli, "build_roster", discover)
     cli._execute(config, None, None, ws, criteria or Criteria(query="x"), len(pids),
                  auto=auto, human_gate=False, pace=pace)
     return ws, seen
@@ -498,7 +499,7 @@ def test_run_level_ratelimited_is_caught_before_herdererror(tmp_path, monkeypatc
 
 def test_ratelimited_during_discover_checkpoints_too(tmp_path, monkeypatch):
     """The guarded region has to START above the artist-matching branch, not
-    below it: run_discover is a run-level LLM stage like the other two, and a
+    below it: build_roster (discover) is a run-level LLM stage like the other two, and a
     region beginning at run_search leaves this one escaping. _drive cannot
     reach it -- it hard-codes a query with no soft preferences -- so this one
     drives _execute itself."""
@@ -511,7 +512,7 @@ def test_ratelimited_during_discover_checkpoints_too(tmp_path, monkeypatch):
 
     monkeypatch.setattr(cli, "make_providers",
                         lambda config: collections.defaultdict(lambda: None))
-    monkeypatch.setattr(cli, "run_discover", _boom)
+    monkeypatch.setattr(cli, "build_roster", _boom)
     monkeypatch.setattr(cli, "run_search", lambda *a, **k: None)
     monkeypatch.setattr(cli, "run_winnow", lambda *a, **k: [])
     monkeypatch.setattr(cli, "make_client", lambda config: None)
@@ -1503,7 +1504,9 @@ def test_a_retry_does_not_re_prompt_for_artists(tmp_path, monkeypatch):
                       pace=pacing.pace_options(Config()),
                       winnow=_winnow, auto=False,
                       criteria=Criteria(query="x", soft_preferences="jammy"),
-                      discover=lambda *a, **k: [{"identifier": "gd", "title": "GD"}])
+                      discover=lambda *a, **k: RosterResult(
+                          rows=[{"identifier": "gd", "title": "GD", "source": "matched"}],
+                          discovered=True))
 
     assert calls["n"] == 2              # the stage really was retried
     assert prompts["n"] == 1            # but the operator was asked once

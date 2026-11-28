@@ -402,6 +402,24 @@ TS_INVENTORY_NOTE = (
     "eligible picks, weighed like any other artist.")
 
 
+def _join_matches(matches, pool: list[dict], max_results: int, task: str,
+                  reject: frozenset | set = frozenset()) -> list[dict]:
+    """Join LLM matches back against `pool`: an identifier not in the pool (or in
+    `reject`, the seeds) is dropped with a warning, so it never reaches the caller."""
+    by_id = {a["identifier"]: a for a in pool}
+    out: list[dict] = []
+    for m in matches:
+        a = by_id.get(m.identifier)
+        if a is None or m.identifier in reject:
+            kind = "seed" if m.identifier in reject else "unknown"
+            log.warning("%s: dropping %s identifier %r", task, kind, m.identifier)
+            continue
+        out.append({**a, "reason": m.reason})
+        if len(out) >= max_results:
+            break
+    return out
+
+
 def find_matching_artists(provider, artists: list[dict], query: str, max_results: int) -> list[dict]:
     """One inventory-in-context LLM call; identifiers joined back against the
     filtered index, so a hallucinated identifier can never reach the caller."""
@@ -415,14 +433,34 @@ def find_matching_artists(provider, artists: list[dict], query: str, max_results
             artist_table=render_artist_table(artists),
             ts_note=TS_INVENTORY_NOTE if has_ts else "",
         )
-    by_id = {a["identifier"]: a for a in artists}
-    out: list[dict] = []
-    for m in result.matches:
-        a = by_id.get(m.identifier)
-        if a is None:
-            log.warning("find_artists: dropping unknown identifier %r", m.identifier)
-            continue
-        out.append({**a, "reason": m.reason})
-        if len(out) >= max_results:
-            break
-    return out
+    return _join_matches(result.matches, artists, max_results, "find_artists")
+
+
+def render_seed_table(seeds: list[dict]) -> str:
+    """One line per seed: `identifier | title | years`. Reads only identifier,
+    title and years, so a label-only seed (absent from the index) renders."""
+    lines = []
+    for a in seeds:
+        years = (f"{a['year_min']}-{a['year_max']}"
+                 if a.get("year_min") is not None and a.get("year_max") is not None else "?")
+        lines.append(f"{a['identifier']} | {a['title']} | {years}")
+    return "\n".join(lines)
+
+
+def find_similar_artists(provider, pool: list[dict], seeds: list[dict], query: str,
+                         max_results: int) -> list[dict]:
+    """Like find_matching_artists, but picks artists similar to `seeds`. Results
+    are joined back against `pool`; a seed or unknown identifier is dropped."""
+    has_ts = any(a.get("allowlisted") for a in pool)
+    seed_ids = {s["identifier"] for s in seeds}
+    with step("finding artists similar to the pinned ones (LLM)"):
+        result = run_json_task(
+            provider, "find_similar_artists", ArtistMatches,
+            template=load_prompt("find_similar_artists"),
+            query=query, max_results=max_results,
+            seed_table=render_seed_table(seeds),
+            artist_table=render_artist_table(pool),
+            ts_note=TS_INVENTORY_NOTE if has_ts else "",
+        )
+    return _join_matches(result.matches, pool, max_results, "find_similar_artists",
+                         reject=seed_ids)

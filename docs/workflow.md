@@ -853,9 +853,11 @@ self-approving. `--artist-cap`/`--min-score`/`--year-cap` set this
 profile's own winnow knobs (same meaning as `get`'s, see the winnow
 discussion above). `--artists "Galactic, Lettuce, ..."` pins the roster:
 names resolve against the artist index at add time (typos and ambiguity
-fail immediately), and every run of the profile searches exactly those
-artists — deterministic, no LLM matching, no prune prompt. Edit the
-`artists` list under `[criteria]` in the profile TOML to change it later.
+fail immediately), and every run of the profile adds them to what the LLM matcher finds
+(pins are additive). `--fixed` gives the exact-roster behaviour instead:
+only those artists, no LLM matching, no prune prompt. `--exclude "A, B"`
+drops artists from every run's roster, and `--similar` also searches
+artists like the pins. Change any of it later with `profile artists`.
 There is no `--presenter`/`--title`/`--no-script` here — a profile has no
 opinion about voicing; a llama profile's *name* is all emcee needs (its
 `[assign]` config maps that name to a presenter and on-air title, see
@@ -865,7 +867,7 @@ opinion about voicing; a llama profile's *name* is all emcee needs (its
 One line per profile: name, count, query (truncated).
 
 ### `llama profile show <name>`
-Inspect one profile's fields — query, count, human_gate, pinned roster,
+Inspect one profile's fields — query, count, human_gate, pins, excluded artists, roster flags,
 and the interpreted criteria highlights. Strictly read-only — never
 prompts, never edits, no LLM call.
 
@@ -873,14 +875,21 @@ prompts, never edits, no LLM call.
 Delete `profiles/<name>.toml` with a y/N confirmation. Sessions and shows
 already created are untouched.
 
-### `llama profile artists <name> [--set "A, B, C"]`
-View or re-pin a profile's pinned artist roster — the same `artists` list
-under `[criteria]` in the profile TOML that `profile add --artists` writes.
-With no `--set`, prints the current roster, or "no pinned roster (uses the
-LLM matcher)" if unpinned. `--set "Galactic, Lettuce, Soulive"` resolves
-each name against the local artist index (typos or ambiguity fail loudly,
-same as `profile add --artists`) and re-pins it; `--set ""` clears the pin,
-reverting future runs of the profile to the LLM artist matcher.
+### `llama profile artists <name> [--set "A, B, C"] [--add ..] [--remove ..] [--exclude ..] [--unexclude ..] [--fixed|--open] [--similar|--no-similar] [--similar-limit N]`
+View or edit a profile's artist roster settings (stored under `[criteria]` in
+the profile TOML). A profile's roster is the LLM matcher's picks, plus
+artists similar to the pins when `--similar` is on, plus the pins, minus the
+excluded artists. With no options, prints the pins, the excluded artists and
+the flags, marking `UNKNOWN:` any identifier missing from the artist index.
+`--set "Galactic, Lettuce"` replaces the pins (`--set ""` clears them);
+`--add`/`--remove` change them one at a time; `--exclude`/`--unexclude`
+manage the excluded list; `--fixed` makes the pins the whole roster (no LLM
+matcher, no prune prompt) and `--open` turns that off; `--similar` (with
+`--similar-limit N`) adds a second LLM call for artists like the pins and
+`--no-similar` turns it off. Names resolve against the local artist index
+(typos or ambiguity fail loudly) and echo as `name -> Title (identifier)`.
+Options apply in a fixed order, are validated once and saved once; a
+refusal writes nothing. Comments in the profile file are not preserved.
 
 There is no `llama presenter` command — presenters, and the config that
 assigns them, are entirely emcee's: `emcee presenter add/list/show/remove`
@@ -1003,11 +1012,12 @@ re-render, not just the named clip). Presenters
 [Voicing packages: emcee, a separate tool](#voicing-packages-emcee-a-separate-tool)
 above for the full handoff.
 
-**Re-pin a profile's artist roster.**
-`llama profile artists funky --set "Galactic, Lettuce, Soulive"` resolves
-and re-pins the roster (typos/ambiguity fail loudly, same as `profile add
---artists`); `llama profile artists funky` alone shows the current roster;
-`--set ""` clears it back to the LLM matcher.
+**Change a profile's artist roster.**
+`llama profile artists funky --add Soulive --exclude Phish` pins and
+excludes artists (typos/ambiguity fail loudly, same as `profile add
+--artists`); pins are added to the LLM matcher's picks unless `--fixed`.
+`llama profile artists funky` alone shows pins, excludes and flags;
+`--set ""` clears the pins.
 
 **The same show keeps coming back in every `get`.**
 It's neither in the library nor the history ledger. Deliver it, or `llama

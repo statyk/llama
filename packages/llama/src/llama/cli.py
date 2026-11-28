@@ -11,7 +11,7 @@ from contextlib import ExitStack, contextmanager
 from datetime import date, datetime, timezone
 from enum import Enum
 from pathlib import Path
-from typing import Iterator, Literal
+from typing import Iterator, Literal, NoReturn
 
 import typer
 from typer.core import TyperGroup
@@ -29,7 +29,7 @@ from llama.catalog import library_performance_ids
 from llama.cli_select import ShowState
 from llama.config import DEFAULT_CONFIG_TOML, DEFAULT_ROOT, Config, load_config
 from llama.download_slots import DownloadSlots
-from llama.errors import LlamaError
+from llama.errors import ArtistResolutionError, LlamaError
 from llama.ia_client import IAClient, IAError
 from llama.ledger import Ledger, is_delivered
 from llama.locks import Locked, RunMissing, file_lock, run_is_live, run_lock
@@ -46,6 +46,7 @@ from llama.pipeline import (choose_entries, count_llm_calls, make_providers,
                             process_show)
 from llama.profiles import (
     Profile, ProfileError, delete_profile, list_profiles, load_profile, save_profile,
+    validation_message,
 )
 from llama.sessions import (KIND_OTHER, STATE_AWAITING, STATE_COMPLETE, STATE_INCOMPLETE,
                             STATE_PAUSED, STATE_RUNNING, attention_sessions,
@@ -54,7 +55,8 @@ from llama.sessions import (KIND_OTHER, STATE_AWAITING, STATE_COMPLETE, STATE_IN
                             session_state, sweep_verdict)
 from llama.setlistfm import make_client
 from llama.show_unit import ShowChanged, ShowView, capture_view, show_unit
-from llama.stages.discover import run_discover
+# run_discover: no production caller since build_roster; kept importable on purpose (plan, Task 4).
+from llama.stages.discover import RosterResult, build_roster, run_discover  # noqa: F401
 from llama.stages.interpret import run_interpret
 from llama.stages.search import run_search
 from llama.stages.winnow import run_winnow
@@ -424,6 +426,49 @@ def _preflight_gate(ws: RunWorkspace, config: Config, pace: PaceOptions,
         slept = True
 
 
+def _echo_roster(roster: RosterResult, criteria: Criteria) -> None:
+    """The run's roster line(s). A deterministic roster (fixed, or pins on the
+    single-artist path) keeps today's `pinned artists:` line; a discover roster
+    counts each source. Excludes echo whenever the criteria name any, with
+    unknown identifiers called out so a typo never vanishes silently."""
+    pins = [r["title"] for r in roster.rows if r["source"] == "pinned"]
+    if not roster.discovered:
+        typer.echo("pinned artists: " + ", ".join(pins))
+    else:
+        n = {s: sum(r["source"] == s for r in roster.rows)
+             for s in ("matched", "similar", "pinned")}
+        typer.echo(f"roster: {n['matched']} matched, {n['similar']} similar, "
+                   f"{n['pinned']} pinned" + (f" ({', '.join(pins)})" if pins else ""))
+    if criteria.exclude_artists:
+        line = "excluded: " + (", ".join(roster.excluded_titles) or "none")
+        if roster.unknown_excludes:
+            line += "; UNKNOWN: " + ", ".join(roster.unknown_excludes)
+        typer.echo(line)
+
+
+def _prune_roster(rows: list[dict]) -> list[dict] | None:
+    """Ask which matched/similar artists to search. Pins are listed but not
+    numbered and always kept. Returns `rows` itself for an empty answer (keep
+    all), the kept rows for a valid pick, or None when the answer selected
+    nothing valid (the caller aborts the run, as before pins existed)."""
+    typer.echo("Roster:")
+    choosable = [r for r in rows if r["source"] != "pinned"]
+    for i, r in enumerate(choosable, 1):
+        typer.echo(f"{i:2d}. {r.get('title') or r['identifier']} [{r['source']}]")
+    for r in rows:
+        if r["source"] == "pinned":
+            typer.echo(f"    {r.get('title') or r['identifier']} [pinned]")
+    picks = typer.prompt("Search which artists? (comma-separated, empty = all)",
+                         default="", show_default=False)
+    wanted = _parse_ranks(picks)
+    if not wanted:
+        return rows
+    kept = [r for i, r in enumerate(choosable, 1) if i in wanted]
+    if not kept:
+        return None
+    return kept + [r for r in rows if r["source"] == "pinned"]
+
+
 def _execute(config: Config, ia, ledger, ws: RunWorkspace, criteria: Criteria,
              count: int, auto: bool, human_gate: bool, force: bool = False,
              force_stage: str | None = None,
@@ -438,7 +483,7 @@ def _execute(config: Config, ia, ledger, ws: RunWorkspace, criteria: Criteria,
     providers, llm_calls = count_llm_calls(make_providers(config))
     if pace is None:
         pace = pace_options(config)
-    # Pre-flight, BEFORE the opening burst: run_discover/run_search/run_winnow
+    # Pre-flight, BEFORE the opening burst: build_roster/run_search/run_winnow
     # each write their artifact only on success, so a refusal part-way through
     # one costs the whole stage on the resume. This is the cheapest place in a
     # run to stop, and the only gate that runs before any of them.
@@ -487,23 +532,19 @@ def _execute(config: Config, ia, ledger, ws: RunWorkspace, criteria: Criteria,
     chose_artists = False
     while True:
         try:
+            roster = build_roster(ws, providers, ia, criteria,
+                                  cache_dir=config.root / "cache",
+                                  min_recordings=config.artists.min_recordings,
+                                  min_downloads=config.artists.min_downloads,
+                                  max_artists=config.artists.max_matched,
+                                  force=force, allowlist=allowlist)
             artists = None
-            if criteria.artists:
-                # Pinned roster: deterministic fan-out, no LLM matching, no prune gate.
-                artists = [{"identifier": a, "title": display_label(allowlist, a)}
-                           for a in criteria.artists]
-                write_artifact(ws.artists, artists)
-                typer.echo("pinned artists: "
-                           + ", ".join(display_label(allowlist, a) for a in criteria.artists))
-            elif criteria.collection is None and criteria.artist is None and criteria.soft_preferences:
-                artists = run_discover(ws, providers["find_artists"], ia, criteria,
-                                       cache_dir=config.root / "cache",
-                                       min_recordings=config.artists.min_recordings,
-                                       min_downloads=config.artists.min_downloads,
-                                       max_artists=config.artists.max_matched,
-                                       force=force,
-                                       allowlist=allowlist)
-                if not artists:
+            if roster is not None:
+                rows = roster.rows
+                # Before the stop: an UNKNOWN exclude next to a query that
+                # matched nothing is exactly when the operator needs to see it.
+                _echo_roster(roster, criteria)
+                if roster.discovered and not rows:
                     typer.echo("no matching artists found"
                                + ("" if allowlist else " on the LMA") + " - "
                                "try naming an artist or broadening the style", err=True)
@@ -512,22 +553,17 @@ def _execute(config: Config, ia, ledger, ws: RunWorkspace, criteria: Criteria,
                     # discover (an LLM call) to reach the same answer.
                     mark_complete(ws, "no matching artists found")
                     return
-                if not auto and not chose_artists:
+                if (not auto and not chose_artists and roster.discovered
+                        and any(r["source"] != "pinned" for r in rows)):
                     chose_artists = True
-                    typer.echo("Matched artists:")
-                    for i, a in enumerate(artists, 1):
-                        typer.echo(f"{i:2d}. {a.get('title') or a['identifier']}")
-                    picks = typer.prompt("Search which artists? (comma-separated, empty = all)",
-                                         default="", show_default=False)
-                    wanted = _parse_ranks(picks)
-                    if wanted:
-                        pruned = [a for i, a in enumerate(artists, 1) if i in wanted]
-                        if not pruned:
-                            typer.echo("no valid selections - keeping none; aborting run", err=True)
-                            mark_complete(ws, "no valid selections - keeping none; aborting run")
-                            return
-                        artists = pruned
-                        write_artifact(ws.artists, artists)
+                    rows = _prune_roster(rows)
+                    if rows is None:
+                        typer.echo("no valid selections - keeping none; aborting run", err=True)
+                        mark_complete(ws, "no valid selections - keeping none; aborting run")
+                        return
+                    if rows is not roster.rows:
+                        write_artifact(ws.artists, rows)
+                artists = [{"identifier": r["identifier"], "title": r.get("title")} for r in rows]
             run_search(ws, ia, criteria, artists=artists, force=force,
                        jerrybase_enabled=config.jerrybase.enabled, allowlist=allowlist)
             shortlist = run_winnow(ws, providers["score_reviews"], providers["light_research"], ia, criteria, ledger,
@@ -541,7 +577,7 @@ def _execute(config: Config, ia, ledger, ws: RunWorkspace, criteria: Criteria,
             # reverse ordering silently reverts this to an ordinary stage failure.
             #
             # Covers exactly the three run-level stages inside this try --
-            # run_discover, run_search, run_winnow -- and NOT run_interpret,
+            # build_roster, run_search, run_winnow -- and NOT run_interpret,
             # which runs outside `_execute` entirely, at two IN-RUN call
             # sites (`_get_query` and `run_resume`'s criteria-less branch);
             # `profile_add` is a third, outside any run. Both in-run ones go
@@ -5462,6 +5498,111 @@ def config_init(
                "the defaults are written out so additive edits keep them")
 
 
+def _lazy_index(ia, config, allowlist):
+    """A callable that loads the artist index on first use (a refusal or a
+    literal --remove never pays for it) and returns the same list after."""
+    cache: list = []
+
+    def get_index():
+        if not cache:
+            cache.append(load_or_build(ia, config.root / "cache", allowlist=allowlist))
+        return cache[0]
+
+    return get_index
+
+
+def _refuse(msg: str) -> NoReturn:
+    typer.echo(f"error: {msg}", err=True)
+    raise typer.Exit(1)
+
+
+def _rebuild_profile(profile: Profile, updates: dict) -> Profile:
+    """Validate-on-write: change only the named criteria fields, through the
+    validators (model_copy(update=...) would skip them). Refuses with exit 1."""
+    from pydantic import ValidationError
+    try:
+        return Profile.model_validate({
+            **profile.model_dump(),
+            "criteria": {**profile.criteria.model_dump(), **updates},
+        })
+    except ValidationError as exc:
+        _refuse(validation_message(exc))
+
+
+def _split_names(text: str | None) -> list[str]:
+    return [n.strip() for n in (text or "").split(",") if n.strip()]
+
+
+def _resolve_option(names: list[str], get_index, allowlist) -> list[str]:
+    """Resolve names to identifiers, echoing each resolution; identifiers
+    repeated within the option are dropped (first wins) with a `duplicate:` echo."""
+    if not names:
+        return []
+    resolved = resolve_artists(get_index(), names, allowlist)
+    out: list[str] = []
+    for name, row in zip(names, resolved):
+        ident = row["identifier"]
+        if ident in out:
+            typer.echo(f"duplicate: {name} -> {ident}")
+            continue
+        typer.echo(f"{name} -> {row['title']} ({ident})")
+        out.append(ident)
+    return out
+
+
+def _resolve_member(names: list[str], current: list[str], get_index, allowlist,
+                    what: str) -> list[str]:
+    """--remove/--unexclude: a literal identifier already in `current` first,
+    then resolution; a name that matches nothing in the list is an error."""
+    out: list[str] = []
+    rest: list[str] = []
+    for n in names:
+        if n in current:
+            if n in out:
+                typer.echo(f"duplicate: {n} -> {n}")
+            else:
+                out.append(n)
+        else:
+            rest.append(n)
+    for ident in _resolve_option(rest, get_index, allowlist):
+        if ident not in current:
+            _refuse(f"{ident} is not {what}")
+        if ident not in out:
+            out.append(ident)
+    return out
+
+
+def _roster_refusals(pins: list[str], excludes: list[str], fixed: bool, similar: bool,
+                     al) -> list[str]:
+    """Flag-naming refusals, judged on the FINAL state."""
+    msgs = []
+    if similar and not pins:
+        msgs.append("similar_to_pinned needs pinned artists: add one with --add, "
+                    "or pass --no-similar")
+    if fixed and not pins:
+        msgs.append("fixed_roster needs pinned artists: add one with --add, "
+                    "or pass --open")
+    both = [a for a in pins if a in set(excludes)]
+    if both:
+        msgs.append("would be both pinned and excluded: "
+                    + ", ".join(display_label(al, a) for a in both)
+                    + "; use --unexclude (or --remove) to drop one side")
+    return msgs
+
+
+def _lists_lines(c: Criteria, al, unknown_pins=(), unknown_excl=()) -> list[str]:
+    def render(ids, unknown):
+        known = [display_label(al, a) for a in ids if a not in unknown]
+        text = ", ".join(known) if known else ("none" if not unknown else "")
+        if unknown:
+            text = (text + "; " if text else "") + "UNKNOWN: " + ", ".join(unknown)
+        return text
+    return [f"pins: {render(c.artists, unknown_pins)}",
+            f"excluded: {render(c.exclude_artists, unknown_excl)}",
+            f"fixed_roster={c.fixed_roster}  similar_to_pinned={c.similar_to_pinned}  "
+            f"similar_limit={c.similar_limit}"]
+
+
 @profile_app.command("add")
 def profile_add(
     name: str,
@@ -5479,19 +5620,33 @@ def profile_add(
                                         "may hold (default 1.0 = scores decide; set low "
                                         "for an era tour)"),
     artists: str = typer.Option(None, "--artists",
-                                help="Pin the artist roster (comma-separated names); runs skip "
-                                     "the LLM matcher and search exactly these"),
+                                help="Pin artists (comma-separated names). Pins are added to "
+                                     "the LLM-matched roster; with --fixed the roster is "
+                                     "exactly these"),
+    exclude: str = typer.Option(None, "--exclude",
+                                help="Never include these artists (comma-separated names)"),
+    fixed: bool = typer.Option(False, "--fixed",
+                               help="The pinned artists are the whole roster (needs --artists)"),
+    similar: bool = typer.Option(False, "--similar",
+                                 help="Also add artists similar to the pinned ones "
+                                      "(needs --artists; not with --fixed)"),
 ):
     """Interpret QUERY once and save it as a named standing profile."""
     if artist_cap == 0.0 or year_cap == 0.0:
         typer.echo("--artist-cap/--year-cap must be above 0 "
                    "(a tiny value forces strict rotation; 1.0 disables the cap)", err=True)
         raise typer.Exit(1)
+    pin_names = _split_names(artists)
+    if fixed and not pin_names:
+        _refuse("--fixed needs --artists (the pins are the whole roster)")
+    if similar and not pin_names:
+        _refuse("--similar needs --artists (similar to what?)")
+    if fixed and similar:
+        _refuse("--fixed and --similar cannot be combined")
     config, ia, _ = _setup()
-    with tempfile.TemporaryDirectory() as tmpdir:
-        scratch = RunWorkspace(Path(tmpdir), "interpret")
-        criteria = run_interpret(scratch, make_providers(config)["interpret"], query,
-                                 allowlist=Allowlist.from_config(config.taperssection))
+    allowlist = Allowlist.from_config(config.taperssection)
+    get_index = _lazy_index(ia, config, allowlist)
+
     updates = {}
     if artist_cap is not None:
         updates["artist_cap"] = artist_cap
@@ -5499,16 +5654,26 @@ def profile_add(
         updates["min_quality_score"] = min_score
     if year_cap is not None:
         updates["year_cap"] = year_cap
-    if artists:
-        names = [n.strip() for n in artists.split(",") if n.strip()]
-        allowlist = Allowlist.from_config(config.taperssection)
-        index = load_or_build(ia, config.root / "cache", allowlist=allowlist)
-        resolved = resolve_artists(index, names, allowlist)
-        updates["artists"] = [a["identifier"] for a in resolved]
-        typer.echo("pinned: " + ", ".join(f"{a['title']} ({a['identifier']})" for a in resolved))
-    if updates:
-        criteria = criteria.model_copy(update=updates)
-    profile = Profile(name=name, criteria=criteria, count=count, human_gate=human_gate)
+    pins = _resolve_option(pin_names, get_index, allowlist)
+    excludes = _resolve_option(_split_names(exclude), get_index, allowlist)
+    if pins:
+        updates["artists"] = pins
+    if excludes:
+        updates["exclude_artists"] = excludes
+    if fixed:
+        updates["fixed_roster"] = True
+    if similar:
+        updates["similar_to_pinned"] = True
+    msgs = _roster_refusals(pins, excludes, False, False, allowlist)
+    if msgs:
+        _refuse("; ".join(msgs))
+    # all refusals above run before the (paid) interpret call
+    with tempfile.TemporaryDirectory() as tmpdir:
+        scratch = RunWorkspace(Path(tmpdir), "interpret")
+        criteria = run_interpret(scratch, make_providers(config)["interpret"], query,
+                                 allowlist=allowlist)
+    profile = _rebuild_profile(
+        Profile(name=name, criteria=criteria, count=count, human_gate=human_gate), updates)
     path = save_profile(config.root, profile)
     typer.echo(f"saved: {path}")
 
@@ -5516,29 +5681,92 @@ def profile_add(
 @profile_app.command("artists")
 def profile_artists(
     name: str = typer.Argument(...),
-    set_: str = typer.Option(None, "--set", help='Re-pin the roster (comma names); "" clears it'),
+    set_: str = typer.Option(None, "--set", help='Replace the pins (comma names); "" clears them'),
+    add: str = typer.Option(None, "--add", help="Pin these artists (comma names)"),
+    remove: str = typer.Option(None, "--remove", help="Unpin these artists"),
+    exclude: str = typer.Option(None, "--exclude", help="Never include these artists"),
+    unexclude: str = typer.Option(None, "--unexclude", help="Stop excluding these artists"),
+    fixed: bool = typer.Option(None, "--fixed/--open",
+                               help="--fixed: the pins are the whole roster; "
+                                    "--open: pins plus the LLM matcher (default)"),
+    similar: bool = typer.Option(None, "--similar/--no-similar",
+                                 help="Also add artists similar to the pins"),
+    similar_limit: int = typer.Option(None, "--similar-limit", min=1, max=20,
+                                      help="Max similar artists to add (1-20)"),
 ):
-    """Show or re-pin a profile's pinned artist roster."""
+    """Show or edit a profile's pinned and excluded artists and roster flags.
+
+    Options apply in this order whatever the argv order (--set, --add, --remove,
+    --exclude, --unexclude, then the flags) and the profile is validated and saved
+    once, on the final state; any refusal writes nothing. Only the named fields
+    change, but comments and key order in the profile file are not preserved."""
     config, ia, _ = _setup()
     profile = load_profile(config.root, name)
-    if set_ is None:
-        roster = profile.criteria.artists
-        al = Allowlist.from_config(config.taperssection)
-        typer.echo(", ".join(display_label(al, a) for a in roster) if roster
-                   else "no pinned roster (uses the LLM matcher)")
+    c = profile.criteria
+    al = Allowlist.from_config(config.taperssection)
+    if all(v is None for v in (set_, add, remove, exclude, unexclude, fixed, similar,
+                               similar_limit)):
+        unk_pins: list[str] = []
+        unk_excl: list[str] = []
+        note = None
+        try:
+            index = load_or_build(ia, config.root / "cache", allowlist=al)
+            known = {a["identifier"] for a in index}
+            unk_pins = [a for a in c.artists if a not in known]
+            unk_excl = [a for a in c.exclude_artists if a not in known]
+        except (IAError, LlamaError):
+            note = "(index unavailable; unknown identifiers not checked)"
+        for line in _lists_lines(c, al, unk_pins, unk_excl):
+            typer.echo(line)
+        if note:
+            typer.echo(note)
         return
-    names = [n.strip() for n in set_.split(",") if n.strip()]
-    if not names:
-        criteria = profile.criteria.model_copy(update={"artists": []})
-        save_profile(config.root, profile.model_copy(update={"criteria": criteria}))
-        typer.echo("cleared pinned roster (reverts to the LLM matcher)")
+
+    get_index = _lazy_index(ia, config, al)
+
+    cleared = False
+    try:
+        pins = list(c.artists)
+        excludes = list(c.exclude_artists)
+        if set_ is not None:
+            pins = _resolve_option(_split_names(set_), get_index, al)
+            cleared = not pins
+        for ident in _resolve_option(_split_names(add), get_index, al):
+            if ident in pins:
+                typer.echo(f"already pinned: {display_label(al, ident)}")
+            else:
+                pins.append(ident)
+        gone = _resolve_member(_split_names(remove), pins, get_index, al, "pinned")
+        pins = [a for a in pins if a not in gone]
+        for ident in _resolve_option(_split_names(exclude), get_index, al):
+            if ident in excludes:
+                typer.echo(f"already excluded: {display_label(al, ident)}")
+            else:
+                excludes.append(ident)
+        back = _resolve_member(_split_names(unexclude), excludes, get_index, al, "excluded")
+        excludes = [a for a in excludes if a not in back]
+
+    except ArtistResolutionError as exc:
+        _refuse(str(exc))
+
+    fixed_f = c.fixed_roster if fixed is None else fixed
+    similar_f = c.similar_to_pinned if similar is None else similar
+    msgs = _roster_refusals(pins, excludes, fixed_f, similar_f, al)
+    if msgs:
+        _refuse("; ".join(msgs))
+    updates: dict = {"artists": pins, "exclude_artists": excludes,
+                     "fixed_roster": fixed_f, "similar_to_pinned": similar_f}
+    if similar_limit is not None:
+        updates["similar_limit"] = similar_limit
+    new = _rebuild_profile(profile, updates)
+    if new.model_dump() == profile.model_dump():
+        typer.echo("no change")
         return
-    allowlist = Allowlist.from_config(config.taperssection)
-    index = load_or_build(ia, config.root / "cache", allowlist=allowlist)
-    resolved = resolve_artists(index, names, allowlist)
-    criteria = profile.criteria.model_copy(update={"artists": [a["identifier"] for a in resolved]})
-    save_profile(config.root, profile.model_copy(update={"criteria": criteria}))
-    typer.echo("pinned: " + ", ".join(f"{a['title']} ({a['identifier']})" for a in resolved))
+    save_profile(config.root, new)
+    if cleared and not pins:
+        typer.echo("cleared pins")
+    for line in _lists_lines(new.criteria, al):
+        typer.echo(line)
 
 
 _PROFILE_LIST_HEADER = f"{'NAME':<20} {'CNT':>3} QUERY"
@@ -5562,7 +5790,7 @@ def profile_list():
 
 @profile_app.command("show")
 def profile_show(name: str = typer.Argument(...)):
-    """Inspect one profile: criteria, count, and pinned roster.
+    """Inspect one profile: criteria, count, pins, excludes and roster flags.
     Strictly read-only -- never prompts, never edits. No LLM call."""
     config, _, _ = _setup()
     profile = load_profile(config.root, name)   # ProfileError -> main_cli boundary
@@ -5570,10 +5798,8 @@ def profile_show(name: str = typer.Argument(...)):
     typer.echo(f"{profile.name}  count={profile.count}  human_gate={profile.human_gate}")
     typer.echo(f"query: {c.query}")
     al = Allowlist.from_config(config.taperssection)
-    if c.artists:
-        typer.echo("pinned roster: " + ", ".join(display_label(al, a) for a in c.artists))
-    else:
-        typer.echo("no pinned roster")
+    for line in _lists_lines(c, al):
+        typer.echo(line)
     typer.echo("criteria:")
     typer.echo(f"  collection/artist: "
                f"{display_label(al, c.collection) if c.collection else '-'} / {c.artist or '-'}")

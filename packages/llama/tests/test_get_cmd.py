@@ -264,6 +264,16 @@ def test_get_profile_end_to_end_stamps_profile_into_manifest(tmp_path: Path, mon
     assert manifest["source"]["profile"] == "classic"
 
 
+class _BoomProvider:
+    """An LLM provider that fails the test if anything calls it."""
+
+    def complete(self, *a, **k):
+        raise AssertionError("no LLM call may run here")
+
+    def __getattr__(self, name):
+        raise AssertionError(f"no LLM call may run here ({name})")
+
+
 def test_get_profile_pinned_artists_skip_discover_and_prune(tmp_path: Path, monkeypatch):
     from llama.profiles import Profile, save_profile
 
@@ -272,20 +282,19 @@ def test_get_profile_pinned_artists_skip_discover_and_prune(tmp_path: Path, monk
     save_profile(tmp_path, Profile(
         name="funky",
         criteria=Criteria(query="funk", soft_preferences="funky",
-                          artists=["Galactic", "Lettuce"]),
+                          artists=["Galactic", "Lettuce"], fixed_roster=True),
     ))
 
-    def boom(*a, **k):
-        raise AssertionError("discover must not run for a pinned roster")
-
     seen = {}
-    monkeypatch.setattr(cli, "run_discover", boom)
     monkeypatch.setattr(cli, "run_search",
                         lambda ws, ia, criteria, artists=None, force=False, jerrybase_enabled=True, allowlist=None:
                             seen.update(artists=artists) or [])
     monkeypatch.setattr(cli, "run_winnow", lambda *a, **k: [])
+    # The LLM provider itself booms: discover must not run for a fixed roster.
     monkeypatch.setattr(cli, "make_providers",
-                        lambda config: {"score_reviews": None, "light_research": None})
+                        lambda config: {"score_reviews": None, "light_research": None,
+                                        "find_artists": _BoomProvider(),
+                                        "find_similar_artists": _BoomProvider()})
     # interactive mode (auto=False): a pinned roster must not prompt either
     result = runner.invoke(cli.app, ["--config", cfg, "get", "--profile", "funky"])
     assert result.exit_code == 0, result.output
@@ -402,6 +411,217 @@ def test_get_fuzzy_query_invalid_prune_aborts(tmp_path, monkeypatch):
     assert len(saved) == 3  # artifact NOT overwritten with the empty prune
     # a deliberately-aborted run is done, not left dangling in the attention-list
     assert session_state(tmp_path / "runs" / "fz4") == STATE_COMPLETE
+
+
+# ---------------------------------------------------------------------------
+# Additive rosters: pins add to discover, excludes echo, pin-safe prune.
+# ---------------------------------------------------------------------------
+
+def _save_fuzzy_profile(tmp_path, name, **crit):
+    from llama.profiles import Profile, save_profile
+
+    save_profile(tmp_path, Profile(name=name, criteria=Criteria(
+        query="folk 60s-70s", soft_preferences="folk/acoustic, well known", **crit)))
+
+
+def _run_artists(tmp_path):
+    (path,) = (tmp_path / "runs").glob("*/artists.json")
+    return path
+
+
+def _capture_search(monkeypatch):
+    seen = {}
+    real = cli.run_search
+
+    def _search(ws, ia, criteria, artists=None, **k):
+        seen["artists"] = artists
+        return real(ws, ia, criteria, artists=artists, **k)
+
+    monkeypatch.setattr(cli, "run_search", _search)
+    return seen
+
+
+def _artist_prompts(monkeypatch, answer):
+    asked = []
+    real = cli.typer.prompt
+
+    def _prompt(text, *a, **k):
+        if text.startswith("Search which artists"):
+            asked.append(text)
+            return answer
+        return real(text, *a, **k)
+
+    monkeypatch.setattr(cli.typer, "prompt", _prompt)
+    return asked
+
+
+def test_get_profile_pins_add_to_discover(tmp_path, monkeypatch):
+    _fuzzy_setup(tmp_path, monkeypatch)
+    _save_fuzzy_profile(tmp_path, "folky", artists=["Galactic"])
+    seen = _capture_search(monkeypatch)
+    result = runner.invoke(cli.app, ["--config", str(tmp_path / "config.toml"),
+        "get", "--profile", "folky", "--auto"])
+    assert result.exit_code == 0, result.output
+    assert [a["identifier"] for a in seen["artists"]] == [
+        "JoanBaez", "DocWatson", "TownesVanZandt", "Galactic"]
+    assert all(set(a) == {"identifier", "title"} for a in seen["artists"])
+    assert "roster: 3 matched, 0 similar, 1 pinned (Galactic)" in result.output
+    assert "pinned artists:" not in result.output
+    assert "excluded:" not in result.output
+
+
+def test_get_discover_without_pins_echoes_no_pin_labels(tmp_path, monkeypatch):
+    _fuzzy_setup(tmp_path, monkeypatch)
+    result = runner.invoke(cli.app, ["--config", str(tmp_path / "config.toml"),
+        "get", "folk 60s-70s", "--auto", "--name", "np"])
+    assert result.exit_code == 0, result.output
+    assert "roster: 3 matched, 0 similar, 0 pinned\n" in result.output
+
+
+def test_get_profile_exclude_and_unknown_echo(tmp_path, monkeypatch):
+    ia = _fuzzy_setup(tmp_path, monkeypatch)
+    _save_fuzzy_profile(tmp_path, "nobaez", exclude_artists=["JoanBaez", "joanbaezz"])
+    seen = _capture_search(monkeypatch)
+    result = runner.invoke(cli.app, ["--config", str(tmp_path / "config.toml"),
+        "get", "--profile", "nobaez", "--auto"])
+    assert result.exit_code == 0, result.output
+    # stdout, not stderr: result.output mixes both, result.stdout does not
+    assert "excluded: Joan Baez; UNKNOWN: joanbaezz" in result.stdout
+    assert "JoanBaez" not in [a["identifier"] for a in seen["artists"]]
+    assert not any("collection:JoanBaez" in q for q in ia.etree_queries)
+    assert "roster: 2 matched, 0 similar, 0 pinned" in result.output
+
+
+def test_get_no_match_stop_still_echoes_unknown_exclude(tmp_path, monkeypatch):
+    from herder import FakeProvider
+    from llama.sessions import STATE_COMPLETE, session_state
+
+    ia = _fuzzy_setup(tmp_path, monkeypatch)
+    monkeypatch.setattr(cli, "make_providers", lambda config: {
+        **fuzzy_providers(config),
+        "find_artists": FakeProvider(
+            completes=[json.dumps({"matches": [{"identifier": "NickDrake", "reason": "x"}]})]),
+    })
+    _save_fuzzy_profile(tmp_path, "nomatch", exclude_artists=["joanbaezz"])
+    result = runner.invoke(cli.app, ["--config", str(tmp_path / "config.toml"),
+        "get", "--profile", "nomatch", "--auto"])
+    assert result.exit_code == 0, result.output
+    assert "UNKNOWN: joanbaezz" in result.stdout
+    assert "no matching artists found" in result.output   # the stop still happens
+    assert ia.etree_queries == []
+    assert session_state(_run_artists(tmp_path).parent) == STATE_COMPLETE
+
+
+def test_get_prune_keeps_pins(tmp_path, monkeypatch):
+    _fuzzy_setup(tmp_path, monkeypatch)
+    _save_fuzzy_profile(tmp_path, "folky", artists=["Galactic"])
+    asked = _artist_prompts(monkeypatch, "2")
+    seen = _capture_search(monkeypatch)
+    result = runner.invoke(cli.app, ["--config", str(tmp_path / "config.toml"),
+        "get", "--profile", "folky"])
+    assert result.exit_code == 0, result.output
+    assert len(asked) == 1
+    assert [a["identifier"] for a in seen["artists"]] == ["DocWatson", "Galactic"]
+    assert " 1. Joan Baez [matched]" in result.output
+    assert " 2. Doc and Merle Watson [matched]" in result.output
+    # pins are listed, tagged, and carry no number
+    pin_line = next(l for l in result.output.splitlines() if "Galactic [pinned]" in l)
+    assert not any(c.isdigit() for c in pin_line)
+    saved = json.loads(_run_artists(tmp_path).read_text())
+    assert [(a["identifier"], a["source"]) for a in saved] == [
+        ("DocWatson", "matched"), ("Galactic", "pinned")]
+
+
+def test_get_prune_empty_answer_keeps_all(tmp_path, monkeypatch):
+    _fuzzy_setup(tmp_path, monkeypatch)
+    _save_fuzzy_profile(tmp_path, "folky", artists=["Galactic"])
+    seen = _capture_search(monkeypatch)
+    _artist_prompts(monkeypatch, "")
+    result = runner.invoke(cli.app, ["--config", str(tmp_path / "config.toml"),
+        "get", "--profile", "folky"])
+    assert result.exit_code == 0, result.output
+    assert [a["identifier"] for a in seen["artists"]] == [
+        "JoanBaez", "DocWatson", "TownesVanZandt", "Galactic"]
+    saved = json.loads(_run_artists(tmp_path).read_text())
+    assert len(saved) == 4
+
+
+def test_get_prune_invalid_aborts_even_with_pins(tmp_path, monkeypatch):
+    from llama.sessions import STATE_COMPLETE, session_state
+
+    ia = _fuzzy_setup(tmp_path, monkeypatch)
+    _save_fuzzy_profile(tmp_path, "folky", artists=["Galactic"])
+    _artist_prompts(monkeypatch, "99")
+    result = runner.invoke(cli.app, ["--config", str(tmp_path / "config.toml"),
+        "get", "--profile", "folky"])
+    assert result.exit_code == 0, result.output
+    assert "no valid selections" in result.output
+    assert ia.etree_queries == []
+    saved = json.loads(_run_artists(tmp_path).read_text())
+    assert len(saved) == 4  # artifact NOT overwritten
+    assert session_state(_run_artists(tmp_path).parent) == STATE_COMPLETE
+
+
+def test_get_no_prune_when_only_pins(tmp_path, monkeypatch):
+    from herder import FakeProvider
+
+    _fuzzy_setup(tmp_path, monkeypatch)
+    monkeypatch.setattr(cli, "make_providers", lambda config: {
+        **fuzzy_providers(config),
+        "find_artists": FakeProvider(
+            completes=[json.dumps({"matches": [{"identifier": "NickDrake", "reason": "x"}]})]),
+    })
+    _save_fuzzy_profile(tmp_path, "folky", artists=["Galactic"])
+    asked = _artist_prompts(monkeypatch, "99")
+    seen = _capture_search(monkeypatch)
+    result = runner.invoke(cli.app, ["--config", str(tmp_path / "config.toml"),
+        "get", "--profile", "folky"])
+    assert result.exit_code == 0, result.output
+    assert asked == []
+    assert "no matching artists" not in result.output
+    assert [a["identifier"] for a in seen["artists"]] == ["Galactic"]
+    assert "roster: 0 matched, 0 similar, 1 pinned (Galactic)" in result.output
+
+
+def test_get_dead_shape_reaches_search_with_none(tmp_path, monkeypatch):
+    from llama.profiles import Profile, save_profile
+
+    (tmp_path / "config.toml").write_text(f'root = "{tmp_path}"\n')
+    save_profile(tmp_path, Profile(name="dead", criteria=Criteria(
+        query="dead", collection="GratefulDead", artist="Grateful Dead")))
+    seen = {}
+    monkeypatch.setattr(cli, "run_search",
+                        lambda ws, ia, criteria, artists="unset", **k: seen.update(artists=artists) or [])
+    monkeypatch.setattr(cli, "run_winnow", lambda *a, **k: [])
+    monkeypatch.setattr(cli, "make_providers",
+                        lambda config: {"score_reviews": None, "light_research": None,
+                                        "find_artists": _BoomProvider()})
+    result = runner.invoke(cli.app, ["--config", str(tmp_path / "config.toml"),
+        "get", "--profile", "dead", "--auto"])
+    assert result.exit_code == 0, result.output
+    assert seen["artists"] is None
+    assert "roster:" not in result.output
+    assert "pinned artists:" not in result.output
+
+
+def test_get_resume_reuses_legacy_artists_json(tmp_path, monkeypatch):
+    from llama.config import Config
+
+    ws = RunWorkspace(tmp_path, "r1")
+    ws.dir.mkdir(parents=True)
+    ws.artists.write_text(json.dumps([{"identifier": "JoanBaez", "title": "Joan Baez"}]))
+    seen = {}
+    monkeypatch.setattr(cli, "make_providers",
+                        lambda config: {"score_reviews": None, "light_research": None,
+                                        "find_artists": _BoomProvider(),
+                                        "find_similar_artists": _BoomProvider()})
+    monkeypatch.setattr(cli, "run_search",
+                        lambda ws, ia, criteria, artists=None, **k: seen.update(artists=artists) or [])
+    monkeypatch.setattr(cli, "run_winnow", lambda *a, **k: [])
+    cli._execute(Config(root=tmp_path), None, None, ws,
+                 Criteria(query="x", soft_preferences="folk"), 1,
+                 auto=True, human_gate=False)
+    assert seen["artists"] == [{"identifier": "JoanBaez", "title": "Joan Baez"}]
 
 
 # ---------------------------------------------------------------------------

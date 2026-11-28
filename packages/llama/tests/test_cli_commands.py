@@ -231,7 +231,8 @@ def test_profile_add_pins_resolved_artists(tmp_path: Path, monkeypatch):
     result = runner.invoke(cli.app, ["--config", cfg, "profile", "add", "funky", "funk",
                                      "--artists", "galactic, lettuce"])
     assert result.exit_code == 0, result.output
-    assert "pinned: Galactic (Galactic), Lettuce (Lettuce)" in result.output
+    assert "galactic -> Galactic (Galactic)" in result.output
+    assert "lettuce -> Lettuce (Lettuce)" in result.output
     assert load_profile(tmp_path, "funky").criteria.artists == ["Galactic", "Lettuce"]
 
 
@@ -398,7 +399,7 @@ def test_profile_show_prints_all_fields_including_roster(tmp_path: Path):
     out = result.output
     assert "sunday-dead  count=3  human_gate=True" in out
     assert "query: sunday dead hour" in out
-    assert "pinned roster: Galactic, Lettuce" in out
+    assert "pins: Galactic, Lettuce" in out
     assert "collection/artist: GratefulDead / Grateful Dead" in out
     assert "date range: 1972-01-01 .. 1974-12-31" in out
     assert "artist_cap/year_cap/min_quality_score: 0.5 / 0.25 / 7.0" in out
@@ -411,7 +412,7 @@ def test_profile_show_no_pinned_roster_and_unknown_name_errors(tmp_path: Path):
     save_profile(tmp_path, Profile(name="plain", criteria=Criteria(query="q")))
     result = runner.invoke(cli.app, ["--config", cfg, "profile", "show", "plain"])
     assert result.exit_code == 0, result.output
-    assert "no pinned roster" in result.output
+    assert "pins: none" in result.output
 
     missing = runner.invoke(cli.app, ["--config", cfg, "profile", "show", "ghost"])
     assert missing.exit_code == 1
@@ -597,3 +598,378 @@ def test_pacing_command_names_the_backend_that_has_no_usage_window(
     assert "fake" in result.stdout
     assert "claude_cli" in result.stdout        # says which backend it DOES need
     assert "unavailable" not in result.stdout
+
+
+# --- profile roster: artists / add / show (the strict surface) ---
+
+from llama.errors import ArtistResolutionError, LlamaError  # noqa: E402
+from llama.models import Criteria as _Criteria  # noqa: E402
+from llama.profiles import Profile, load_profile, save_profile  # noqa: E402
+
+
+def _roster_env(tmp_path, monkeypatch, mapping=None, index_ids=None):
+    """Offline workspace under tmp_path; resolver echoes names (or maps them)."""
+    cfg = str(tmp_path / "config.toml")
+    (tmp_path / "config.toml").write_text(f'root = "{tmp_path}"\n')
+    mapping = mapping or {}
+    calls = []
+
+    def fake_resolve(index, names, allowlist=None):
+        calls.append(list(names))
+        out = []
+        for n in names:
+            if n == "BOOM":
+                raise ArtistResolutionError("cannot pin artist 'BOOM'")
+            ident, title = mapping.get(n, (n, n))
+            out.append({"identifier": ident, "title": title})
+        return out
+
+    monkeypatch.setattr(cli, "resolve_artists", fake_resolve)
+    ids = index_ids if index_ids is not None else ["A", "B", "C", "X", "Y", "Z"]
+    monkeypatch.setattr(cli, "load_or_build",
+                        lambda ia, cache, **kw: [{"identifier": i, "title": i} for i in ids])
+    return cfg, calls
+
+
+def _fixture_profiles():
+    full = Profile(name="full", count=9, human_gate=True, criteria=_Criteria(
+        query="  hand tuned query ", collection="GratefulDead", artist="Grateful Dead",
+        date_from="1970-01-01", date_to="1979-12-31",
+        setlist_constraints=[{"sequence": ["Ripple"]}], soft_preferences="warm, loose",
+        min_avg_rating=4.25, min_reviews=7, artist_cap=1 / 3, year_cap=0.4,
+        min_quality_score=6.75, artists=["A", "B"], exclude_artists=["X"],
+        fixed_roster=False, similar_to_pinned=True, similar_limit=3))
+    pinned = Profile(name="pinned", count=5, human_gate=True, criteria=_Criteria(
+        query="pinned q", artist_cap=0.3333333333333333, soft_preferences="x",
+        artists=["A"], similar_to_pinned=False))
+    southern = Profile(name="southern", count=1, criteria=_Criteria(
+        query="southern rock", collection=None, artist=None, soft_preferences="loose, jammy",
+        artist_cap=0.5, year_cap=0.25, min_quality_score=7.0, artists=[]))
+    fixed = Profile(name="fixed", count=2, human_gate=True, criteria=_Criteria(
+        query="fixed q", soft_preferences="y", artist_cap=0.4, min_quality_score=6.5,
+        artists=["A"], fixed_roster=True))
+    return {"full": full, "pinned": pinned, "southern": southern, "fixed": fixed}
+
+
+# (option argv, fixtures it is valid on, fields it may touch)
+_ROUND_TRIP = [
+    (["--set", "C"], ["full", "pinned", "southern", "fixed"], {"artists"}),
+    (["--add", "C"], ["full", "pinned", "southern", "fixed"], {"artists"}),
+    (["--remove", "A"], ["pinned", "full"], {"artists"}),
+    (["--exclude", "Y"], ["full", "pinned", "southern", "fixed"], {"exclude_artists"}),
+    (["--unexclude", "X"], ["full"], {"exclude_artists"}),
+    (["--fixed"], ["pinned"], {"fixed_roster"}),
+    (["--open"], ["pinned", "full", "southern", "fixed"], {"fixed_roster"}),
+    (["--similar"], ["pinned"], {"similar_to_pinned"}),
+    (["--no-similar"], ["full", "pinned", "southern", "fixed"], {"similar_to_pinned"}),
+    (["--add", "C", "--similar"], ["southern"], {"artists", "similar_to_pinned"}),
+    (["--similar-limit", "4"], ["full", "pinned", "southern", "fixed"], {"similar_limit"}),
+]
+_RT_CASES = [(argv, fx, touched) for argv, fixtures, touched in _ROUND_TRIP for fx in fixtures]
+
+
+def _without(d: dict, touched: set) -> dict:
+    d = {**d, "criteria": {k: v for k, v in d["criteria"].items() if k not in touched}}
+    return d
+
+
+@pytest.mark.parametrize("argv,fixture,touched", _RT_CASES,
+                         ids=[f"{' '.join(a)}@{f}" for a, f, _ in _RT_CASES])
+def test_profile_artists_round_trip_untouched_fields(tmp_path, monkeypatch, argv, fixture, touched):
+    cfg, _ = _roster_env(tmp_path, monkeypatch)
+    original = _fixture_profiles()[fixture]
+    save_profile(tmp_path, original)
+    path = tmp_path / "profiles" / f"{fixture}.toml"
+    result = runner.invoke(cli.app, ["--config", cfg, "profile", "artists", fixture, *argv])
+    assert result.exit_code == 0, result.output
+    after = load_profile(tmp_path, fixture)
+    # every field outside the touched set (top level included) is untouched
+    assert _without(after.model_dump(), touched) == _without(original.model_dump(), touched)
+    # and the touched field(s) hold exactly what the option implies
+    o, a = original.criteria, after.criteria
+    expect = {
+        "--set": {"artists": ["C"]}, "--add": {"artists": [*o.artists, "C"]},
+        "--remove": {"artists": [x for x in o.artists if x != "A"]},
+        "--exclude": {"exclude_artists": [*o.exclude_artists, "Y"]},
+        "--unexclude": {"exclude_artists": [x for x in o.exclude_artists if x != "X"]},
+        "--fixed": {"fixed_roster": True}, "--open": {"fixed_roster": False},
+        "--similar": {"similar_to_pinned": True}, "--no-similar": {"similar_to_pinned": False},
+        "--similar-limit": {"similar_limit": 4},
+    }[argv[0]]
+    if argv == ["--add", "C", "--similar"]:
+        expect = {"artists": [*o.artists, "C"], "similar_to_pinned": True}
+    for field, value in expect.items():
+        assert getattr(a, field) == value, field
+    for field in touched - set(expect):      # the rest of the touched set is unchanged
+        assert getattr(a, field) == getattr(o, field), field
+    assert path.exists()
+
+
+def test_profile_artists_noop_leaves_bytes_and_mtime(tmp_path, monkeypatch):
+    cfg, _ = _roster_env(tmp_path, monkeypatch)
+    save_profile(tmp_path, _fixture_profiles()["pinned"])
+    path = tmp_path / "profiles" / "pinned.toml"
+    before = (path.read_bytes(), path.stat().st_mtime_ns)
+    r = runner.invoke(cli.app, ["--config", cfg, "profile", "artists", "pinned", "--add", "A"])
+    assert r.exit_code == 0, r.output
+    assert "already pinned: A" in r.output
+    assert load_profile(tmp_path, "pinned").criteria.artists == ["A"]
+    assert (path.read_bytes(), path.stat().st_mtime_ns) == before
+
+
+def test_profile_artists_set_drops_similar_only_when_asked(tmp_path, monkeypatch):
+    # --set to a new non-empty list keeps similar_to_pinned (still valid)
+    cfg, _ = _roster_env(tmp_path, monkeypatch)
+    save_profile(tmp_path, _fixture_profiles()["full"])
+    r = runner.invoke(cli.app, ["--config", cfg, "profile", "artists", "full", "--set", "C"])
+    assert r.exit_code == 0, r.output
+    got = load_profile(tmp_path, "full").criteria
+    assert got.artists == ["C"] and got.similar_to_pinned is True
+
+
+def test_profile_artists_echoes_resolution(tmp_path, monkeypatch):
+    cfg, _ = _roster_env(tmp_path, monkeypatch,
+                         mapping={"Tedeschi": ("TedeschiTrucksBand", "Tedeschi Trucks Band")})
+    save_profile(tmp_path, _fixture_profiles()["southern"])
+    r = runner.invoke(cli.app, ["--config", cfg, "profile", "artists", "southern",
+                                "--exclude", "Tedeschi"])
+    assert r.exit_code == 0, r.output
+    assert "Tedeschi -> Tedeschi Trucks Band (TedeschiTrucksBand)" in r.output
+    assert load_profile(tmp_path, "southern").criteria.exclude_artists == ["TedeschiTrucksBand"]
+
+
+def _refused(tmp_path, monkeypatch, fixture, argv, mapping=None):
+    cfg, calls = _roster_env(tmp_path, monkeypatch, mapping=mapping)
+    save_profile(tmp_path, _fixture_profiles()[fixture])
+    path = tmp_path / "profiles" / f"{fixture}.toml"
+    before = (path.read_bytes(), path.stat().st_mtime_ns)
+    r = runner.invoke(cli.app, ["--config", cfg, "profile", "artists", fixture, *argv])
+    assert r.exit_code != 0, r.output
+    assert (path.read_bytes(), path.stat().st_mtime_ns) == before
+    return r
+
+
+def test_profile_artists_exclude_pinned_refused(tmp_path, monkeypatch):
+    r = _refused(tmp_path, monkeypatch, "pinned", ["--exclude", "A"])
+    assert "--remove" in r.output and "--unexclude" in r.output
+
+
+def test_profile_artists_remove_nonmember_error(tmp_path, monkeypatch):
+    r = _refused(tmp_path, monkeypatch, "pinned", ["--remove", "Z"])
+    assert "not pinned" in r.output
+
+
+def test_profile_artists_unexclude_nonmember_error(tmp_path, monkeypatch):
+    r = _refused(tmp_path, monkeypatch, "full", ["--unexclude", "Z"])
+    assert "not excluded" in r.output
+
+
+def test_profile_artists_add_unexclude_moves(tmp_path, monkeypatch):
+    cfg, _ = _roster_env(tmp_path, monkeypatch)
+    save_profile(tmp_path, _fixture_profiles()["full"])
+    r = runner.invoke(cli.app, ["--config", cfg, "profile", "artists", "full",
+                                "--add", "X", "--unexclude", "X"])
+    assert r.exit_code == 0, r.output
+    got = load_profile(tmp_path, "full").criteria
+    assert "X" in got.artists and "X" not in got.exclude_artists
+
+
+def test_profile_artists_dedupes_within_option(tmp_path, monkeypatch):
+    mapping = {"Allman Brothers": ("AllmanBrothersBand", "Allman Brothers Band"),
+               "allman brothers band": ("AllmanBrothersBand", "Allman Brothers Band")}
+    cfg, _ = _roster_env(tmp_path, monkeypatch, mapping=mapping)
+    save_profile(tmp_path, _fixture_profiles()["southern"])
+    r = runner.invoke(cli.app, ["--config", cfg, "profile", "artists", "southern",
+                                "--set", "Allman Brothers, allman brothers band"])
+    assert r.exit_code == 0, r.output
+    assert "duplicate: allman brothers band -> AllmanBrothersBand" in r.output
+    assert load_profile(tmp_path, "southern").criteria.artists == ["AllmanBrothersBand"]
+
+
+def test_profile_artists_invalid_writes_nothing(tmp_path, monkeypatch):
+    r = _refused(tmp_path, monkeypatch, "full", ["--set", ""])
+    assert "--no-similar" in r.output
+    r = _refused(tmp_path, monkeypatch, "full", ["--remove", "A,B"])
+    assert "--no-similar" in r.output
+    r = _refused(tmp_path, monkeypatch, "full", ["--add", "X"])
+    assert "exclude" in r.output
+
+
+def test_profile_artists_clearing_fixed_pins_names_open(tmp_path, monkeypatch):
+    r = _refused(tmp_path, monkeypatch, "fixed", ["--set", ""])
+    assert "--open" in r.output
+
+
+def test_profile_list_invalid_row_is_one_clean_line(tmp_path, monkeypatch):
+    import tomli_w
+    cfg, _ = _roster_env(tmp_path, monkeypatch)
+    (tmp_path / "profiles").mkdir()
+    (tmp_path / "profiles" / "bad.toml").write_text(tomli_w.dumps(
+        {"name": "bad", "criteria": {"query": "q", "artists": ["A"], "exclude_artists": ["A"]}}))
+    r = runner.invoke(cli.app, ["--config", cfg, "profile", "list"])
+    assert r.exit_code == 0, r.output
+    rows = [l for l in r.output.splitlines() if l.startswith("bad")]
+    assert len(rows) == 1 and "(invalid:" in rows[0]
+    assert "exclude_artists" in rows[0] and "'A'" in rows[0]
+    assert "errors.pydantic.dev" not in r.output and "validation error" not in r.output
+
+
+def test_profile_artists_escape_hatches_succeed(tmp_path, monkeypatch):
+    cfg, _ = _roster_env(tmp_path, monkeypatch)
+    for fixture, extra, expect in (
+            ("full", "--no-similar", {"artists": [], "similar_to_pinned": False}),
+            ("fixed", "--open", {"artists": [], "fixed_roster": False})):
+        original = _fixture_profiles()[fixture]
+        save_profile(tmp_path, original)
+        r = runner.invoke(cli.app, ["--config", cfg, "profile", "artists", fixture,
+                                    "--set", "", extra])
+        assert r.exit_code == 0, r.output
+        after = load_profile(tmp_path, fixture)
+        touched = set(expect)
+        assert _without(after.model_dump(), touched) == _without(original.model_dump(), touched)
+        for field, value in expect.items():
+            assert getattr(after.criteria, field) == value, field
+
+
+def test_profile_artists_fixed_without_pins_names_open(tmp_path, monkeypatch):
+    r = _refused(tmp_path, monkeypatch, "southern", ["--fixed"])
+    assert "--open" in r.output
+
+
+def test_profile_artists_fixed_with_similar_falls_to_validator(tmp_path, monkeypatch):
+    r = _refused(tmp_path, monkeypatch, "full", ["--fixed"])
+    assert "similar_to_pinned cannot be combined with fixed_roster" in r.output
+    assert "Traceback" not in r.output and "pydantic" not in r.output
+    assert "validation error" not in r.output
+
+
+def test_profile_artists_similar_limit_out_of_range(tmp_path, monkeypatch):
+    # typer's own range check (max=20) rejects it with usage exit code 2
+    r = _refused(tmp_path, monkeypatch, "full", ["--similar-limit", "99"])
+    assert r.exit_code == 2
+
+
+def test_profile_artists_resolution_failure_writes_nothing(tmp_path, monkeypatch):
+    r = _refused(tmp_path, monkeypatch, "full", ["--exclude", "BOOM"])
+    assert "cannot pin artist" in r.output
+    r = _refused(tmp_path, monkeypatch, "full", ["--add", "C", "--exclude", "BOOM"])
+    assert "cannot pin artist" in r.output
+
+
+def test_profile_artists_add_existing_is_noop(tmp_path, monkeypatch):
+    cfg, _ = _roster_env(tmp_path, monkeypatch)
+    save_profile(tmp_path, _fixture_profiles()["full"])
+    r = runner.invoke(cli.app, ["--config", cfg, "profile", "artists", "full", "--add", "A"])
+    assert r.exit_code == 0, r.output
+    assert "already pinned: A" in r.output
+    assert load_profile(tmp_path, "full").criteria.artists == ["A", "B"]
+
+
+def test_profile_artists_remove_literal_stale_key(tmp_path, monkeypatch):
+    cfg, calls = _roster_env(tmp_path, monkeypatch)
+    prof = _fixture_profiles()["pinned"]
+    prof.criteria.artists = ["A", "ts-gone"]
+    save_profile(tmp_path, prof)
+    r = runner.invoke(cli.app, ["--config", cfg, "profile", "artists", "pinned",
+                                "--remove", "ts-gone"])
+    assert r.exit_code == 0, r.output
+    assert load_profile(tmp_path, "pinned").criteria.artists == ["A"]
+    assert calls == []
+
+
+def test_profile_artists_option_order_fixed(tmp_path, monkeypatch):
+    cfg, _ = _roster_env(tmp_path, monkeypatch)
+    save_profile(tmp_path, _fixture_profiles()["pinned"])
+    r = runner.invoke(cli.app, ["--config", cfg, "profile", "artists", "pinned",
+                                "--remove", "A", "--add", "A"])
+    assert r.exit_code == 0, r.output
+    assert load_profile(tmp_path, "pinned").criteria.artists == []   # add, then remove
+
+
+def test_profile_artists_clears_pins_echo(tmp_path, monkeypatch):
+    cfg, _ = _roster_env(tmp_path, monkeypatch)
+    save_profile(tmp_path, _fixture_profiles()["pinned"])
+    r = runner.invoke(cli.app, ["--config", cfg, "profile", "artists", "pinned", "--set", ""])
+    assert r.exit_code == 0, r.output
+    assert "cleared pins" in r.output and "LLM matcher" not in r.output
+
+
+def test_profile_artists_show_marks_unknown(tmp_path, monkeypatch):
+    cfg, _ = _roster_env(tmp_path, monkeypatch, index_ids=["A", "B"])
+    save_profile(tmp_path, _fixture_profiles()["full"])
+    r = runner.invoke(cli.app, ["--config", cfg, "profile", "artists", "full"])
+    assert r.exit_code == 0, r.output
+    assert "pins: A, B" in r.output
+    assert "excluded: UNKNOWN: X" in r.output
+    assert "fixed_roster=False  similar_to_pinned=True  similar_limit=3" in r.output
+
+    def boom(ia, cache, **kw):
+        raise LlamaError("no index")
+    monkeypatch.setattr(cli, "load_or_build", boom)
+    r = runner.invoke(cli.app, ["--config", cfg, "profile", "artists", "full"])
+    assert r.exit_code == 0, r.output
+    assert "excluded: X" in r.output and "UNKNOWN" not in r.output
+    assert "(index unavailable; unknown identifiers not checked)" in r.output
+
+
+def test_profile_show_lists_excludes_and_flags(tmp_path, monkeypatch):
+    cfg, _ = _roster_env(tmp_path, monkeypatch)
+
+    def boom(*a, **k):
+        raise AssertionError("profile show must not load the index")
+    monkeypatch.setattr(cli, "load_or_build", boom)
+    save_profile(tmp_path, _fixture_profiles()["full"])
+    r = runner.invoke(cli.app, ["--config", cfg, "profile", "show", "full"])
+    assert r.exit_code == 0, r.output
+    assert "pins: A, B" in r.output and "excluded: X" in r.output
+    assert "fixed_roster=False  similar_to_pinned=True  similar_limit=3" in r.output
+
+
+def _add_provider(monkeypatch, called):
+    from herder import FakeProvider
+
+    class Boom(FakeProvider):
+        def complete(self, *a, **k):
+            called.append(1)
+            return super().complete(*a, **k)
+
+    monkeypatch.setattr(cli, "make_providers",
+                        lambda config: {"interpret": Boom(completes=[json.dumps({"query": "q"})])})
+
+
+def test_profile_add_similar_without_pins_refused_before_interpret(tmp_path, monkeypatch):
+    cfg, _ = _roster_env(tmp_path, monkeypatch)
+    called: list = []
+    _add_provider(monkeypatch, called)
+    for flags, text in ((["--similar"], "--similar needs --artists"),
+                        (["--fixed"], "--fixed needs --artists"),
+                        (["--similar", "--fixed", "--artists", "A"],
+                         "--fixed and --similar cannot be combined")):
+        r = runner.invoke(cli.app, ["--config", cfg, "profile", "add", "p", "q", *flags])
+        assert r.exit_code != 0, r.output
+        assert text in r.output
+    r = runner.invoke(cli.app, ["--config", cfg, "profile", "add", "p", "q",
+                                "--artists", "A", "--exclude", "A"])
+    assert r.exit_code != 0 and "exclude" in r.output
+    assert called == []
+    assert not (tmp_path / "profiles" / "p.toml").exists()
+
+
+def test_profile_add_exclude_fixed_similar(tmp_path, monkeypatch):
+    cfg, _ = _roster_env(tmp_path, monkeypatch)
+    _add_provider(monkeypatch, [])
+    r = runner.invoke(cli.app, ["--config", cfg, "profile", "add", "p", "q",
+                                "--artists", "A", "--exclude", "X", "--similar"])
+    assert r.exit_code == 0, r.output
+    c = load_profile(tmp_path, "p").criteria
+    assert (c.artists, c.exclude_artists, c.similar_to_pinned, c.fixed_roster) == (
+        ["A"], ["X"], True, False)
+    r = runner.invoke(cli.app, ["--config", cfg, "profile", "add", "q2", "q",
+                                "--artists", "A", "--fixed"])
+    assert r.exit_code == 0, r.output
+    assert load_profile(tmp_path, "q2").criteria.fixed_roster is True
+
+
+def test_profile_add_help_no_longer_says_exactly_these():
+    r = runner.invoke(cli.app, ["profile", "add", "--help"])
+    assert "search exactly these" not in " ".join(r.output.split())

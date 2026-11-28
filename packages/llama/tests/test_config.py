@@ -63,10 +63,16 @@ def test_default_tiers_vocabulary():
         "light_research": "medium", "extract_setlist": "medium",
         "deep_research": "high", "brief": "high",
         "find_artists": "medium",
+        "find_similar_artists": "medium",
         "align_structure": "medium",
         "vet_research": "low",
         "adjudicate": "high",
     }
+
+
+def test_find_similar_artists_is_a_task_key():
+    from llama import pipeline
+    assert "find_similar_artists" in pipeline.TASK_KEYS
 
 
 def test_out_of_box_defaults_are_concrete():

@@ -11,6 +11,7 @@ EXPECTED = {
     "extract_setlist": {"description"},
     "deep_research": {"artist", "date", "venue", "dossier", "setlist"},
     "find_artists": {"query", "max_results", "artist_table", "ts_note"},
+    "find_similar_artists": {"query", "max_results", "seed_table", "artist_table", "ts_note"},
     "align_structure": {"tracks", "setlist"},
     "vet_research": {"research"},
     "adjudicate": {"bundle"},
