@@ -670,18 +670,25 @@ and the rest of `emcee run` carries on.
 2. **A dedicated venv, pinned to the evaluated mlx-audio**, whose server-side
    sampling defaults (temperature, top_k, top_p) define the evaluated voice —
    emcee does not send them. From a checkout of this repo (the constraints
-   file is the evaluated environment's `pip freeze`):
+   file is the evaluated environment's `pip freeze`). The venv is named for
+   its version, so an upgrade is a new venv beside the old one and rolling
+   back is pointing the launchd agent (step 4) at the old one again. `torch`
+   is needed by Higgs Audio v3's codec loader, not by Qwen:
 
        mkdir -p ~/.mlx-audio/logs
-       uv venv --python 3.12 ~/.mlx-audio/venv
-       uv pip install --python ~/.mlx-audio/venv/bin/python \
-           "mlx-audio[server,tts,stt]==0.5.8" \
-           -c docs/superpowers/2026-10-12-mlx-audio-requirements.txt
+       uv venv --python 3.12 ~/.mlx-audio/venv-0.6.10
+       uv pip install --python ~/.mlx-audio/venv-0.6.10/bin/python \
+           "mlx-audio[server,tts,stt]==0.6.10" "torch==2.15.0" \
+           -c docs/superpowers/2026-12-11-mlx-audio-requirements.txt
+
+   (0.6.10 replaced 0.5.8 on 2026-12-11; the Qwen guard constants were
+   re-measured on it and hold:
+   `docs/superpowers/2026-12-11-mlx-audio-0610-calibration.md`.)
 
 3. **Download the models once, while online** (the service runs offline, so a
    mistyped model id fails fast instead of starting a download):
 
-       ~/.mlx-audio/venv/bin/python -c "
+       ~/.mlx-audio/venv-0.6.10/bin/python -c "
        from huggingface_hub import snapshot_download as d
        d('mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16')
        d('mlx-community/whisper-large-v3-turbo-asr-fp16')"
@@ -700,7 +707,7 @@ and the rest of `emcee run` carries on.
      <key>Label</key><string>com.lma-radio.mlx-audio</string>
      <key>ProgramArguments</key>
      <array>
-       <string>$HOME/.mlx-audio/venv/bin/python</string>
+       <string>$HOME/.mlx-audio/venv-0.6.10/bin/python</string>
        <string>-m</string><string>mlx_audio.server</string>
        <string>--host</string><string>127.0.0.1</string>
        <string>--port</string><string>8000</string>
