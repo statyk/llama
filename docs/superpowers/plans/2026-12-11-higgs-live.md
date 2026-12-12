@@ -14,7 +14,7 @@
 
 - Worktree: `/Users/shawn/projects/llama/.claude/worktrees/higgs-live`, branch `higgs-live`, its OWN `.venv`.
 - Every test command runs from the worktree as `./.venv/bin/python -m pytest ...`. Never a bare `pytest` (the repo-root venv imports the main checkout's source).
-- Offline tasks must make **no HTTP request to any real server** (port 8000 is production) and run no `launchctl`. Task 8 adds an autouse fixture that fakes the unloader for every emcee test; until then no code path makes the new GET/DELETE calls.
+- Offline tasks must make **no HTTP request to any real server** (port 8000 is production) and run no `launchctl`. Task 8 adds an autouse fixture that fakes the unloader for every emcee test not marked `live`; until then no code path makes the new GET/DELETE calls.
 - After every task: `./.venv/bin/python -m pytest -q` is green (count = baseline + the task's new tests, minus none). Commit per task.
 - Tasks marked **PRODUCTION PAUSE (pre-authorized)** use the production mlx-audio server. The operator authorized pausing production at any time during this implementation (2026-12-11), so no approval is needed to start one. The orchestrator itself (not an implementer) does it: first confirm no `emcee` process is running (`pgrep -fl emcee`; if one is, wait for it), then `launchctl bootout gui/$(id -u)/com.lma-radio.emcee-pieces`, run the task, and **always** restore afterwards, on failure too: `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.lma-radio.emcee-pieces.plist`, then confirm with `launchctl list | grep emcee-pieces`. Report the pause and restore times (from `date`) to the operator. Implementer subagents never run `launchctl`.
 - **Provisional Higgs constants (how the suite stays green before measurement):** Task 1 registers Higgs with clearly-marked provisional calibration constants and `provisional=True`, plus a `strict=True` xfail test asserting no registry entry is provisional. The suite is green (the xfail fails as expected). Task 16 swaps in the measured constants, sets `provisional=False`, and must delete the xfail marker (a strict xfail that passes turns the suite red, so it cannot be forgotten). The branch is not merge-ready until Task 16 is done.
@@ -86,7 +86,7 @@ Expected: all pass; record the passed/skipped/deselected counts in the task repo
 - `@dataclass(frozen=True) class Sampling: temperature: float; top_p: float; top_k: int` with `as_dict() -> dict` returning `{"temperature": float(t), "top_k": int(k), "top_p": float(p)}` (canonical: floats as floats, so `1` and `1.0` are equal).
 - `@dataclass(frozen=True) class MlxModel: calibration: ModelCalibration; default_sampling: Sampling; no_limit: Mapping[str, float | int] = {}; fixed_fields: Mapping[str, float | int | str] = {}; legacy_baseline: Sampling | None = None; needs_path: bool = False; provisional: bool = False` (use `field(default_factory=dict)` / `MappingProxyType` for the mappings).
 - `QWEN_LEGACY_BASELINE = Sampling(0.7, 0.95, 40)` — a separate constant object from Qwen's `default_sampling`, with a comment: frozen; the 0.5.8 server defaults every pre-existing Qwen clip was rendered with; never edit when the default moves.
-- `HIGGS_AUDIO_V3_4B_8BIT = "higgs-audio-v3-4b-8bit"`; `HIGGS_REFERENCE_SAMPLING = Sampling(1.0, 1.0, 0)` (Higgs's own reference settings, used by the calibration run).
+- `HIGGS_AUDIO_V3_4B_8BIT = "higgs-audio-v3-4b-8bit"`.
 - `MLX_MODELS: dict[str, MlxModel]` with two entries:
   - `QWEN3_TTS_1_7B_BASE`: today's measured `ModelCalibration` moved verbatim, `default_sampling=Sampling(0.7, 0.95, 40)`, `fixed_fields={"repetition_penalty": 1.0}`, `legacy_baseline=QWEN_LEGACY_BASELINE`.
   - `HIGGS_AUDIO_V3_4B_8BIT`: `ModelCalibration(frame_rate_hz=25.0, cap_floor_s=8.0, cap_s_per_char=0.12, max_floor_s=4.0, max_s_per_char=0.12, min_s_per_char=0.03, min_slack_s=1.0, cap_margin_s=1.0)` under a `# PROVISIONAL — replaced by measured constants in plan Task 16; do not air` comment, `default_sampling=Sampling(0.7, 0.95, 40)`, `no_limit={"top_p": 1.0, "top_k": 0}`, `needs_path=True`, `provisional=True`.
@@ -210,7 +210,7 @@ Rules:
 - Per setting, first non-None of: `sampling` arg → `presenter.tts_sampling` → `config.tts.mlx_audio.sampling.get(model)` → `entry.default_sampling`.
 - Then `sampling_problem(...)` → `TTSResolutionError(f"{who}: {problem}")`.
 - `server_id`: `str(Path(paths[model]).expanduser())` (config already guarantees it is absolute) when `model in config.tts.mlx_audio.paths`, else `model`. If `entry.needs_path` and no `paths` entry: `TTSResolutionError(f'{who}: mlx_audio model {model!r} needs its local folder: set [tts.mlx_audio.paths] "{model}" = "<model folder>"')`.
-- A non-empty `sampling` arg when the resolved backend is not mlx_audio: `TTSResolutionError(f"{who}: --temperature/--top-p/--top-k need the render to resolve to mlx_audio")`.
+- A `sampling` arg is ignored when the resolved backend is not mlx_audio (its only caller, `say`, refuses that case first with a usage error, Task 10).
 - Replace the "not calibrated" check's table with `MLX_MODELS` (message unchanged apart from the list).
 - Update the module docstring's mlx paragraph.
 
@@ -231,7 +231,6 @@ def test_config_rejects_relative_path(tmp_path):
 def test_server_id_defaults_to_name_for_qwen(...): ...
 def test_needs_path_without_paths_entry_errors_naming_the_key(...):
     # message contains '[tts.mlx_audio.paths] "higgs-audio-v3-4b-8bit"'
-def test_sampling_override_on_hosted_backend_errors(...): ...
 def test_hosted_resolution_has_no_sampling_or_server_id(...): ...
 ```
 
@@ -360,8 +359,7 @@ def test_keep_script_fresh_no_warning_at_baseline(...): ...    # old record with
 **Interfaces — Produces** (`emcee.mlx_lock`):
 - `LOCK_NAME = "mlx-audio.lock"`
 - `class ServerBusy(EmceeError)`: `__init__(self, holder: str)`; `str(exc) == f"the mlx-audio server is in use by {holder}; try again when it finishes"`; `.holder`.
-- `class ServerLockReentry(RuntimeError)` — a second acquire while this process holds one (a bug).
-- `class ServerLock(root: Path, *, command: str)`: `acquire() -> None` (mkdir root; `os.open(O_CREAT|O_RDWR, 0o644)`; `flock(LOCK_EX|LOCK_NB)`; on success truncate and write `pid: <pid>\ncommand: <command>\nstarted: <local ISO time>\n` and fsync; on `OSError` read the file and raise `ServerBusy(holder)` where holder is `"<command> (pid <pid>)"` from the file, or `"another process"` if unreadable/empty); `release() -> None` (idempotent; unlock + close; the file is left in place); `held: bool`. Without `fcntl` (non-POSIX): `acquire` just marks held.
+- `class ServerLock(root: Path, *, command: str)`: `acquire() -> None` (mkdir root; `os.open(O_CREAT|O_RDWR, 0o644)`; `flock(LOCK_EX|LOCK_NB)`; on success truncate and write `pid: <pid>\ncommand: <command>\nstarted: <local ISO time>\n` and fsync; on `OSError` read the file and raise `ServerBusy(holder)` (a second acquire of the same file from the same process gets this same refusal) where holder is `"<command> (pid <pid>)"` from the file, or `"another process"` if unreadable/empty); `release() -> None` (idempotent; unlock + close; the file is left in place); `held: bool`. Without `fcntl` (non-POSIX): `acquire` just marks held.
 - `@contextmanager mlx_lock(root: Path, *, command: str) -> Iterator[ServerLock]` — acquire, yield, release in `finally`.
 - Module docstring: purpose, who takes it (spec section 4), that it never blocks and never interacts with the station lock or `pieces.lock`, and that scripts take it too.
 
@@ -377,7 +375,7 @@ def test_released_on_exception(tmp_path):
             raise ValueError
     with mlx_lock(tmp_path, command="b"):
         pass
-def test_reentry_in_one_process_is_a_bug(tmp_path): ...   # ServerLockReentry
+def test_second_acquire_in_one_process_is_busy(tmp_path): ...  # a second ServerLock on the same file (its own open file description) -> ServerBusy, not a special case
 def test_release_is_idempotent(tmp_path): ...
 def test_unreadable_holder_says_another_process(tmp_path): ...  # subprocess holds flock on an empty file
 ```
@@ -411,7 +409,7 @@ def test_unreadable_holder_says_another_process(tmp_path): ...  # subprocess hol
 
 Test helpers:
 - `FakeUnloader` (in `mlx_helpers.py`): `loaded_ids: list[str]`, records `gets: int`, `deletes: list[str]`, `closed`; same three methods.
-- `conftest.py` autouse: `monkeypatch.setattr("emcee.mlx_session.make_unloader", lambda url, timeout_s: FakeUnloader())` — **no emcee test may reach a real server through the unloader.**
+- `conftest.py` autouse (takes `request`): `if request.node.get_closest_marker("live"): return`; otherwise `monkeypatch.setattr("emcee.mlx_session.make_unloader", lambda url, timeout_s: FakeUnloader())` — **no offline emcee test may reach a real server through the unloader**; a `live` test gets the real `make_unloader`. The body is a plain function `fake_unloader_unless_live(request, monkeypatch)` the fixture calls, so it can be tested offline.
 - `MlxServer`: `models: list[str]` (a speech request appends `body["model"]`, a transcription appends the form's `model`, if absent); `GET /v1/models` → `get_status` (default 200) with `{"object": "list", "data": [{"id": m} ...]}`; `DELETE` removes and returns `delete_status` (default 204); counts `gets`. `install_mlx` also patches `emcee.mlx_session.make_unloader` to `lambda url, timeout_s: ModelUnloader(url, timeout_s=timeout_s, transport=server.transport())`.
 
 - [ ] **Step 1: Failing tests (`test_mlx_session.py`, using `MlxServer` + `ModelUnloader(transport=...)` + a tmp `EMCEE_ROOT` config)**
@@ -429,6 +427,9 @@ def test_after_use_error_only_warns(): ...            # delete_status=500 at clo
 def test_close_releases_lock_even_when_unload_raises(tmp_path): ...  # ServerLock(root).acquire() succeeds after close
 def test_session_lock_busy_raises_server_busy(tmp_path): ...  # another holder (subprocess) -> prepare raises ServerBusy
 def test_server_ids_and_needs_server(): ...
+def test_autouse_fake_unloader_skips_live_tests(monkeypatch): ...
+    # fake_unloader_unless_live with a stub request whose node.get_closest_marker("live") is truthy:
+    # emcee.mlx_session.make_unloader is still the real function; with a falsy marker it is replaced
 ```
 
 - [ ] **Step 2: FAIL. Step 3: Implement. Step 4:** `./.venv/bin/python -m pytest packages/emcee/tests/test_mlx_session.py packages/emcee/tests/test_no_posix_only_imports.py -q` PASS.
@@ -522,6 +523,7 @@ def test_say_busy_lock_exit_1(...): ...
 Behaviour:
 - `pieces.run_command`: after the `pieces.lock`, the empty/dry-run returns and the `stt_model` check, build `speech` (via `_speech`), then `mlx = MlxSession(config, command="emcee pieces")` and `mlx.prepare(server_ids(config, speech)[0], config.tts.mlx_audio.stt_model)` before `speech.preflight()`. `ServerBusy` → `echo(f"the mlx-audio server is in use by {exc.holder}")`, return 0. `ServerPrepareError` → `err(f"error: {exc}")`, return 1. `mlx.close()` in the existing `finally` (after the speech/stt closes). Update the module docstring.
 - `_draft_transcript`: replace the conditional `stt.unload()` with `mlx = MlxSession(config, command="emcee presenter --transcribe")`; `mlx.prepare(None, mlx_cfg.stt_model)`; transcribe; in `finally`: `stt.close()` then `mlx.close()` — all **before** the `use this transcript?` prompt. (This supersedes the old "keep the STT model when verification is on" rule: the after-use unload now follows `unload_after`.)
+- `test_presenter_edit.py`'s `_stt(monkeypatch, server)` helper also routes `emcee.mlx_session.make_unloader` to the `MlxServer` (`lambda url, timeout_s: ModelUnloader(url, timeout_s=timeout_s, transport=server.transport())`), as `install_mlx` does, so these existing tests keep seeing `server.deletes`: `test_transcribe_confirmed_writes_the_draft_and_unloads_when_verification_is_off`, `test_transcribe_declined_leaves_the_file_untouched`, `test_transcribe_keeps_the_stt_model_loaded_when_verification_is_on`, `test_transcribe_failure_with_verification_off_still_unloads_the_stt_model`, `test_transcribe_failure_with_verification_on_does_not_unload`. The two verification-on tests change under the new rule (renamed): `test_transcribe_unloads_the_stt_model_when_verification_is_on` and `test_transcribe_failure_with_verification_on_still_unloads`, each asserting `server.deletes == [{"model_name": "stt/test-model"}]` (`unload_after` defaults true).
 
 - [ ] **Step 1: Failing tests**
 
@@ -575,11 +577,14 @@ def test_show_and_list_print_sampling(...): ...          # "sampling: temperatur
 - Create test: `scripts/test_mlx_audio_calibrate.py` (offline; MockTransport only)
 
 Changes (the measurement and derivation logic stays as is):
-- New args: `--model` (the **server id** to render with; default `QWEN`), `--frame-rate FLOAT` (default 12.5; becomes `MEASURE_CAL.frame_rate_hz` — build the measurement calibration from it instead of the module constant), `--temperature`, `--top-p`, `--top-k` (defaults 0.7 / 0.95 / 40), `--repetition-penalty FLOAT` (optional; sent only when given — pass `1.0` for Qwen), `--measure-frame-rate`, `--footprint-poll` (needs `--server-pid`).
+- New args: `--model` (the **server id** to render with; default `QWEN`), `--frame-rate FLOAT` (default 12.5; becomes `MEASURE_CAL.frame_rate_hz` — build the measurement calibration from it instead of the module constant — and is passed to `recommend()`; with `--reuse`, the data file's recorded `frame_rate_hz` is used (12.5 when absent), and a given `--frame-rate` that differs from it is an error), `--temperature`, `--top-p`, `--top-k` (defaults 0.7 / 0.95 / 40), `--repetition-penalty FLOAT` (optional; sent only when given — pass `1.0` for Qwen), `--measure-frame-rate`, `--footprint-poll` (needs `--server-pid`), `--stt-while-loaded` (with `--measure-frame-rate` only).
 - Every `MlxAudioProvider` the script builds passes `model=a.model`, `server_id=a.model`, `sampling=Sampling(...)`, `fixed_fields` from `--repetition-penalty`. Record `model`, `sampling`, `fixed_fields`, `frame_rate_hz` in the data file.
+- `recommend(units, runaways, models, max_spc_override=None, *, frame_rate_hz: float)` builds its `ModelCalibration` with `frame_rate_hz` (today hardcoded `12.5`); `main` passes the run's frame rate.
+- No `QWEN` use remains outside the `--model` default: `render_all` takes the model and its providers use it; `data["model"] = a.model`; the post-render unload is of `a.model`; and the server-using part of `main` unloads `a.model` in a `finally`, after rendering and STT, so a failed run does not leave it resident.
 - Server hygiene: the whole server-using part of `main` runs inside `mlx_lock(default_root(), command="mlx_audio_calibrate.py")` (refusal → print the message, exit 1) and starts with `ModelUnloader(a.url).clear_except({a.model})` before rendering; the script's own `unload()` is replaced by `ModelUnloader.unload` (logging the outcome).
+- `--stt-while-loaded`: after the `--measure-frame-rate` renders and before unloading `a.model`, transcribe the 200-token clip with the primary `--stt-model` (Higgs and whisper both loaded); with `--footprint-poll` the poll covers the transcription and stores that phase's peak as `data["peak_footprint_bytes_stt"]`; then unload the STT model and `a.model`.
 - `--measure-frame-rate`: render one fixed long passage twice with `max_tokens` 100 and 200 (no guard), print and store `frame_rate_hz = 100 / (d200 - d100)` (the difference cancels the delay pattern's fixed offset), plus both durations; then exit. Pure helper `frame_rate_from(n1: int, d1: float, n2: int, d2: float) -> float`.
-- `--footprint-poll`: a daemon thread sampling `footprint -p <pid>` every 0.5 s while rendering; store the peak (bytes, parsed from the footprint line) as `data["peak_footprint_bytes"]` alongside the existing end-of-render `footprint`. Pure helper `parse_footprint_bytes(text: str) -> int | None` ("5.4 GB", "812 MB" forms).
+- `--footprint-poll`: a daemon thread sampling `footprint -p <pid>` every 0.5 s while rendering (every mode, `--measure-frame-rate` included); store the peak (bytes, parsed from the footprint line) as `data["peak_footprint_bytes"]` alongside the existing end-of-render `footprint`. Pure helper `parse_footprint_bytes(text: str) -> int | None` ("5.4 GB", "812 MB" forms).
 - Update the module docstring's usage lines (a Higgs example with the path and `--frame-rate`).
 
 - [ ] **Step 1: Failing tests**
@@ -588,6 +593,10 @@ Changes (the measurement and derivation logic stays as is):
 def test_frame_rate_from_cancels_offset(): assert frame_rate_from(100, 4.28, 200, 8.28) == 25.0
 def test_parse_footprint_bytes(): ...  # "phys_footprint: 5.4 GB" -> 5.4 * 1024**3 (int); "812 MB"; garbage -> None
 def test_provider_sends_sampling_and_server_id(): ...  # build the script's provider with a MockTransport: body model == path, sampling fields, no repetition_penalty unless given
+def test_recommend_uses_the_given_frame_rate(): ...  # recommend(..., frame_rate_hz=25.0)'s calibration has frame_rate_hz 25.0
+def test_reuse_refuses_a_different_frame_rate(): ...  # data file frame_rate_hz 25.0 + --reuse --frame-rate 12.5 -> error
+def test_stt_while_loaded_order(): ...  # MockTransport log: two speech bodies, a transcription, then DELETE of the STT model and of --model
+def test_model_unloaded_in_finally_on_failure(): ...  # a render raising -> DELETE model_name=<--model> still sent; no QWEN in any request
 ```
 
 - [ ] **Step 2: FAIL. Step 3: Implement. Step 4:** `./.venv/bin/python -m pytest scripts/test_mlx_audio_calibrate.py -q` PASS; `./.venv/bin/python scripts/mlx_audio_calibrate.py --help` exits 0 and makes no request.
@@ -598,11 +607,12 @@ def test_provider_sends_sampling_and_server_id(): ...  # build the script's prov
 ### Task 14: Opt-in live test for Higgs (implementer: Sonnet; writing only — running it is Task 17)
 
 **Files:**
-- Modify: `packages/emcee/tests/test_mlx_live.py` (fix the import for the registry; add the Higgs test)
+- Modify: `packages/emcee/tests/test_mlx_live.py` (fix the import for the registry; the existing Qwen test's `MlxAudioProvider(...)` (~line 38) also passes `sampling=MLX_MODELS[QWEN3_TTS_1_7B_BASE].default_sampling` and `fixed_fields=MLX_MODELS[QWEN3_TTS_1_7B_BASE].fixed_fields`; add the Higgs test)
 
 The test (`pytest.mark.live`, skipped unless `EMCEE_MLX_URL`, `EMCEE_MLX_HIGGS_PATH` and the reference clip/transcript exist; optional `EMCEE_MLX_STT_MODEL`):
-- Holds the real server lock for its duration: `mlx_lock(Path.home() / ".emcee", command="test_mlx_live")`.
-- Writes a tmp `EMCEE_ROOT` config: `[tts] backend = "voxtral"`, `[tts.mlx_audio] url = <EMCEE_MLX_URL>`, `[tts.mlx_audio.paths] "higgs-audio-v3-4b-8bit" = <path>`, `unload_after = true`.
+- Holds the real server lock for its duration: `mlx_lock(Path.home() / ".emcee", command="test_mlx_live")`. The inner `say` locks the tmp `EMCEE_ROOT`'s lock file, by design, while the test holds the real `~/.emcee` one.
+- Uses the REAL unloader (the autouse fake skips `live` tests, Task 8), so the inner `say`'s unload-before-use really clears Qwen and whisper on the production server.
+- Writes a tmp `EMCEE_ROOT` config: `[tts] backend = "voxtral"`, `[tts.mlx_audio] url = <EMCEE_MLX_URL>`, `[tts.mlx_audio.paths] "higgs-audio-v3-4b-8bit" = <path>`, `unload_after = true`; when `EMCEE_MLX_STT_MODEL` is set, also `stt_model = <it>` and `[tts.verify] backends = ["mlx_audio"]`, so the run exercises Higgs + STT.
 - Monkeypatches `MlxSession.close` with a wrapper that first records `ModelUnloader(url).loaded()` ("during"), then calls the original.
 - Runs `emcee say <text> --clone <ref> --clone-text <transcript> --tts mlx_audio --tts-model higgs-audio-v3-4b-8bit -o <tmp>.mp3` through `CliRunner`; asserts exit 0, a non-empty mp3, "during" ⊆ {abs path, STT model}, and `loaded()` after contains neither.
 - Docstring tells the operator to check the server log for the sent `temperature`/`top_p`/`top_k` and that the pieces job must be booted out first (spec section 8).
@@ -616,10 +626,10 @@ The test (`pytest.mark.live`, skipped unless `EMCEE_MLX_URL`, `EMCEE_MLX_HIGGS_P
 Uses the production server under the pre-authorized pause (Global Constraints): the orchestrator boots out the pieces job, and may restart the server for the fresh-restart memory measurement (`launchctl kickstart -k gui/$(id -u)/com.lma-radio.mlx-audio`, then wait until `GET /v1/models` answers). Implementer subagents run no `launchctl`.
 
 - [ ] **Step 1: Install the model folder** — `cp -R ~/tts-bakeoff/round2/models/higgs-v3-4b-8bit ~/.mlx-audio/models/higgs-audio-v3-4b-8bit` (skip if present and identical: compare `ls -l` sizes).
-- [ ] **Step 2: Frame rate** — `./.venv/bin/python scripts/mlx_audio_calibrate.py --url http://127.0.0.1:8000 --model ~/.mlx-audio/models/higgs-audio-v3-4b-8bit --measure-frame-rate --stt-model <whisper id> --out <scratch>/higgs-fr.json`. Record the value.
-- [ ] **Step 3: Calibration at the provisional defaults (0.7 / 0.95 / 40)** with `--frame-rate <measured>`, `--server-pid <pid>`, `--footprint-poll`, `--clips-dir` in the scratchpad, `--out docs/superpowers/2026-12-NN-higgs-calibration-data-defaults.json` (NN = run date). **Memory check A:** this run follows a Qwen session (if Qwen is not resident, ask the operator whether to warm it with one `emcee say` first) — record the peak during the first Higgs generation.
-- [ ] **Step 4: Calibration at the reference settings** — `--temperature 1.0 --top-p 1.0 --top-k 0`, `--out ...-data-reference.json`.
-- [ ] **Step 5: Memory check B** — ask the operator to restart the server (kickstart); then one short Higgs render with `--footprint-poll` (fresh-server peak), and one with STT on (Higgs + whisper peak).
+- [ ] **Step 2: Frame rate, and memory check A** — this is the first Higgs load after a Qwen session. If Qwen is not resident (`curl -s http://127.0.0.1:8000/v1/models` does not list `mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16`), warm it first with one Qwen render: `./.venv/bin/emcee say "Tonight we open the vault." --tts mlx_audio --tts-model mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16 --clone ~/tts-bakeoff/refs/phil_ex.wav --clone-text "$(cat ~/tts-bakeoff/refs/phil_ex.txt)" -o <scratch>/qwen-warm.mp3`. Then `./.venv/bin/python scripts/mlx_audio_calibrate.py --url http://127.0.0.1:8000 --model ~/.mlx-audio/models/higgs-audio-v3-4b-8bit --measure-frame-rate --footprint-poll --server-pid <pid> --stt-model <whisper id> --out <scratch>/higgs-fr.json`. Record the frame rate and the peak (memory check A).
+- [ ] **Step 3: Calibration at the provisional defaults (0.7 / 0.95 / 40)** with `--frame-rate <measured>`, `--server-pid <pid>`, `--footprint-poll`, `--clips-dir` in the scratchpad, `--out docs/superpowers/2026-12-NN-higgs-calibration-data-defaults.json` (NN = run date).
+- [ ] **Step 4: Calibration at the reference settings** — `--temperature 1.0 --top-p 1.0 --top-k 0`, `--frame-rate <measured>`, `--out ...-data-reference.json`.
+- [ ] **Step 5: Memory check B** — the orchestrator restarts the server (`launchctl kickstart -k gui/$(id -u)/com.lma-radio.mlx-audio`, then waits until `GET /v1/models` answers); with the new pid, run Step 2's calibration command (no Qwen warm-up) with `--out <scratch>/higgs-fresh.json` (fresh-server peak), then again with `--stt-while-loaded` added and `--out <scratch>/higgs-stt.json` (Higgs + whisper peak: `peak_footprint_bytes_stt`). No other requests.
 - [ ] **Step 6: Restore production, then report to the operator** (restore the pieces job as in Global Constraints as soon as the renders and measurements finish; then REPORT, and HOLD only for the operator's listen): flagged units for listening, the recommended constants at both settings, frame rate, peaks. The operator's `--defects/--artefacts` re-derivation (`--reuse`) follows their listen and needs no server.
 
 ---
@@ -627,12 +637,12 @@ Uses the production server under the pre-authorized pause (Global Constraints): 
 ### Task 16: Measured Higgs constants and the calibration doc (implementer: Sonnet; after Task 15, no server)
 
 **Files:**
-- Modify: `packages/emcee/src/emcee/tts/registry.py` (Higgs calibration ← the derived-at-defaults constants; `provisional=False`; comment pointing to the doc)
+- Modify: `packages/emcee/src/emcee/tts/registry.py` (Higgs calibration ← the derived-at-defaults constants, with `frame_rate_hz` = Task 15 Step 2's measured frame rate; `provisional=False`; comment pointing to the doc)
 - Modify: `packages/emcee/tests/test_calibration_measured.py` (remove the strict xfail marker; add a measured-constants pin for Higgs as the Qwen one does)
 - Modify (only if Step 2 requires): `packages/emcee/src/emcee/tts/mlx_audio.py` / `registry.py` for a per-model preflight token cap
 - Create: `docs/superpowers/2026-12-NN-higgs-calibration.md`
 
-- [ ] **Step 1:** Put the constants in; delete the `xfail` marker; add `test_higgs_measured_constants` pinning each value.
+- [ ] **Step 1:** Check that Task 15 Step 2's frame rate equals the `frame_rate_hz` recorded in the defaults data file (stop and report if not); then put the constants in; delete the `xfail` marker; add `test_higgs_measured_constants` pinning each value.
 - [ ] **Step 2: Re-check `PREFLIGHT_MAX_TOKENS = 200`** — 200 / measured frame rate must exceed the preflight sentence's guard maximum (`max_floor_s + max_s_per_char * text_units(PREFLIGHT_TEXT)`) plus `cap_margin_s`. If it does not, add `preflight_max_tokens: int = 200` to `MlxModel`, set Higgs's, and send it from `preflight_wav`; test it.
 - [ ] **Step 3: The doc** — like the Qwen ones: date, server version, model folder and the rebuild recipe (convert `bosonai/higgs-audio-v3-tts-4b` with `mlx_audio.convert -q --q-bits 8 --q-group-size 64`; copy the 528 codec tensors from the bf16 `model.safetensors` into `codec.safetensors` and add them to the index; without it loading fails with `No safetensors with codec prefix 'tied.embedding.modality_embeddings.0.model.'`), frame-rate method and value, constants derived at the defaults (shipped) and at the reference settings (recorded, ready to swap together with the sampling default), the preflight-cap check, both memory checks against the spec's premise, and "a setting outside both calibrated points: re-run the calibration check first".
 - [ ] **Step 4:** Full suite green (no xfail left); commit `emcee: measured Higgs 8-bit calibration`.
@@ -641,7 +651,7 @@ Uses the production server under the pre-authorized pause (Global Constraints): 
 
 ### Task 17: Run the opt-in live test — **PRODUCTION PAUSE (pre-authorized)**
 
-- [ ] **Step 1:** Ask; the operator boots out the pieces job.
+- [ ] **Step 1:** The orchestrator pauses production (Global Constraints).
 - [ ] **Step 2:** `EMCEE_MLX_URL=http://127.0.0.1:8000 EMCEE_MLX_HIGGS_PATH=$HOME/.mlx-audio/models/higgs-audio-v3-4b-8bit [EMCEE_MLX_STT_MODEL=<id>] ./.venv/bin/python -m pytest -m live packages/emcee/tests/test_mlx_live.py -q` — Expected: PASS.
 - [ ] **Step 3:** Quote the server-log lines showing the sent sampling (`tail` of `~/.mlx-audio/server.log`) in the report; the orchestrator restores the pieces job (Global Constraints) and reports the times.
 
@@ -653,7 +663,7 @@ Uses the production server under the pre-authorized pause (Global Constraints): 
 - Modify: `README.md` ("Local TTS on this Mac" runbook), `packages/emcee/CLAUDE.md`
 
 - [ ] **Step 1: README** — installing the Higgs folder (copy recipe; rebuild recipe lives in the calibration doc); `[tts.mlx_audio.paths]`; sampling (registry defaults, `[tts.mlx_audio.sampling."<name>"]`, presenter `[tts_sampling]`, `say` flags, ranges, Higgs's no-limit values, re-run the calibration check before using a setting outside both calibrated points); the server lock (who takes it, messages, `pieces` skipping, ad-hoc tools that ignore it are an operator risk); unloading (before-use always, `unload_after`, SIGTERM/SIGHUP limitation, `launchctl kickstart -k gui/$(id -u)/com.lma-radio.mlx-audio` to get memory back); rollout order from spec section 8 (release; reinstall the pieces venv and the binary back to back; avoid overlapping hand runs until both are updated; **add the new config keys only after both installs are updated**; bootout/bootstrap around calibration and the live test).
-- [ ] **Step 2: `packages/emcee/CLAUDE.md`** — the new rules: registry (stable name vs server id), sampling resolution order, fingerprint baseline (Qwen 0.7/0.95/40 frozen; Higgs always keyed), record/drift rule (missing record = baseline; no baseline = unknown), the lock (file, who, when, messages), unload rules, tests never reach a server (autouse fake unloader).
+- [ ] **Step 2: `packages/emcee/CLAUDE.md`** — the new rules: registry (stable name vs server id), sampling resolution order, fingerprint baseline (Qwen 0.7/0.95/40 frozen; Higgs always keyed), record/drift rule (missing record = baseline; no baseline = unknown), the lock (file, who, when, messages), unload rules, offline tests never reach a server (autouse fake unloader; `live` tests get the real one).
 - [ ] **Step 3:** Full suite green; commit `docs: Higgs on air runbook and emcee rules`.
 
 ---
