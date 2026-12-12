@@ -1077,6 +1077,12 @@ def say_cmd(
         None, "--tts-model",
         help="mlx_audio model for this render (needs --tts mlx_audio); default the "
              "presenter's tts_model, else [tts.mlx_audio] model"),
+    temperature: float = typer.Option(
+        None, "--temperature", help="Sampling temperature; this render only; mlx_audio"),
+    top_p: float = typer.Option(
+        None, "--top-p", help="Sampling top-p; this render only; mlx_audio"),
+    top_k: int = typer.Option(
+        None, "--top-k", help="Sampling top-k; this render only; mlx_audio"),
 ):
     """Voice an arbitrary text file to an MP3 -- no package, no script, no LLM.
 
@@ -1113,6 +1119,13 @@ def say_cmd(
     `--tts-model` picks the mlx_audio model (needs `--tts mlx_audio`). A
     preset voice (a presenter's, or the house `[tts] voice`) is refused on a
     different backend (use `--voice`), as is a clone on elevenlabs.
+
+    SAMPLING: `--temperature`, `--top-p` and `--top-k` override the model's
+    sampling for this render only, and need the render to resolve to
+    mlx_audio. A value the model does not allow is refused.
+
+    SERVER: an mlx_audio render takes the mlx-audio server lock, unloads the
+    other models first and its own afterwards; a busy server is an error.
     """
     config = load_config()
     if clone_text is not None and clone is None:
@@ -1136,10 +1149,18 @@ def say_cmd(
         raise EmceeError(f"nothing to say: {text_file} is empty")
 
     host = load_presenter(config.root, presenter) if presenter else None
+    sampling = {k: v for k, v in (("temperature", temperature), ("top_p", top_p),
+                                  ("top_k", top_k)) if v is not None}
+    if sampling:
+        render_backend = tts or (host.tts if host is not None and host.tts else None) \
+            or config.tts.backend
+        if render_backend != "mlx_audio":
+            _usage("--temperature/--top-p/--top-k need the render to resolve to mlx_audio")
     speech = ad_hoc_speech(config, clone_ref=str(clone) if clone else None,
                            clone_text=clone_text if house_mlx else None,
                            voice=voice, presenter=host,
-                           **({"tts": tts, "tts_model": tts_model} if tts else {}))
+                           **({"tts": tts, "tts_model": tts_model} if tts else {}),
+                           **({"sampling": sampling} if sampling else {}))
     resolved_bed = ad_hoc_bed(config, host, bed_path=bed, no_bed=no_bed,
                               gain_db=bed_gain)
 
@@ -1148,12 +1169,22 @@ def say_cmd(
     if resolved_bed is not None:
         bed_pcm, bed_rate, _, _ = load_bed_pcm(resolved_bed.path)
 
-    data = render_speech_mp3(
-        spoken, speech, chunking=config.tts.chunking(enabled=chunk), bed_pcm=bed_pcm, bed_rate=bed_rate,
-        bed_gain_db=resolved_bed.gain_db if resolved_bed is not None else 0.0)
+    mlx = MlxSession(config, command="emcee say")
+    try:
+        # Before the first render request: a busy server or a failed unload
+        # writes nothing.
+        tts_id, stt_id = server_ids(config, speech)
+        if tts_id or stt_id:
+            mlx.prepare(tts_id, stt_id)
+        data = render_speech_mp3(
+            spoken, speech, chunking=config.tts.chunking(enabled=chunk), bed_pcm=bed_pcm,
+            bed_rate=bed_rate,
+            bed_gain_db=resolved_bed.gain_db if resolved_bed is not None else 0.0)
 
-    dest = out or text_file.with_suffix(".mp3")
-    atomic_write_bytes(dest, data)
+        dest = out or text_file.with_suffix(".mp3")
+        atomic_write_bytes(dest, data)
+    finally:
+        mlx.close()  # after-use unload (best effort, warns) and the lock's release
     typer.echo(f"wrote {dest}")
 
 

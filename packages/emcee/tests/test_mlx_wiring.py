@@ -240,12 +240,11 @@ def test_no_fallback_when_the_mlx_server_is_down(tmp_path, monkeypatch, command,
 
     assert result.exit_code == 1
     assert constructed == []
-    # One speech call, retried once, then failed; `run` and `voice` also make the
-    # before-use GET (unreachable: silent, the preflight reports it) and the
+    # One speech call, retried once, then failed; every command also makes the
+    # before-use GET (unreachable: silent, the render reports it) and the
     # after-use DELETE (unreachable: a warning, never the exit code).
-    assert server.connect_attempts == (2 if command == "say" else 4)
-    if command != "say":
-        assert f"warning: could not unload {TEST_MODEL} from mlx-audio" in result.stderr
+    assert server.connect_attempts == 4
+    assert f"warning: could not unload {TEST_MODEL} from mlx-audio" in result.stderr
     message = str(result.exception) if command == "say" else result.stderr
     assert "mlx-audio server not reachable at http://127.0.0.1:8000" in message
 

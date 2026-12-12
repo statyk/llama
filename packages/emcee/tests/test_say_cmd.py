@@ -415,3 +415,85 @@ def test_say_tts_refusal_is_plain_and_exits_nonzero(tmp_path, monkeypatch):
     result = _run(["say", str(_text_file(tmp_path)), "--tts", "elevenlabs"], tmp_path, monkeypatch)
     assert result.exit_code != 0
     assert "use --voice to name one for elevenlabs" in str(result.exception)
+
+
+# ---------------------------------------------------------------------------
+# --temperature / --top-p / --top-k and the mlx-audio server session
+# ---------------------------------------------------------------------------
+
+from emcee.tts import registry
+from emcee.tts.registry import MlxModel
+from tests.mlx_helpers import TEST_CAL, TEST_SAMPLING
+from tests.test_mlx_commands import EventServer, holder, lock_busy  # noqa: F401
+
+OTHER_MODEL = "other-model"
+
+
+def _mlx_say(tmp_path, monkeypatch, *, models=None, no_limit=None, **server_kw):
+    """An mlx_audio house, the test model calibrated (optionally declaring a
+    no-limit value), and a recording server."""
+    clip = _mlx_house(tmp_path, monkeypatch)
+    calibrate_test_model(monkeypatch)
+    if no_limit:
+        monkeypatch.setitem(registry.MLX_MODELS, TEST_MODEL, MlxModel(
+            calibration=TEST_CAL, default_sampling=TEST_SAMPLING, no_limit=no_limit))
+    home = tmp_path / "home"
+    server = EventServer(home, models=models, **server_kw)
+    install_mlx(monkeypatch, server)
+    return home, server, clip
+
+
+def test_say_sampling_flags_reach_the_request_body(tmp_path, monkeypatch):
+    home, server, _ = _mlx_say(tmp_path, monkeypatch, no_limit={"top_k": 0})
+    result = runner.invoke(app, ["say", str(_text_file(tmp_path)),
+                                 "--temperature", "0.5", "--top-k", "0"])
+    assert result.exit_code == 0, result.output
+    body = server.speech_bodies[0]
+    assert (body["temperature"], body["top_k"], body["top_p"]) == (0.5, 0, 0.95)
+
+
+def test_say_sampling_flags_need_mlx(tmp_path, monkeypatch):
+    _arm_speech(monkeypatch)
+    result = _run(["say", str(_text_file(tmp_path)), "--temperature", "0.5"],
+                  tmp_path, monkeypatch)
+    assert result.exit_code == 2
+    assert "--temperature/--top-p/--top-k need the render to resolve to mlx_audio" in result.output
+
+
+def test_say_sampling_flags_with_tts_override_to_non_mlx_is_usage(tmp_path, monkeypatch):
+    _mlx_say(tmp_path, monkeypatch)
+    result = runner.invoke(app, ["say", str(_text_file(tmp_path)), "--tts", "voxtral",
+                                 "--voice", "v", "--top-p", "0.9"])
+    assert result.exit_code == 2
+    assert "need the render to resolve to mlx_audio" in result.output
+
+
+def test_say_disallowed_flag_value_errors(tmp_path, monkeypatch):
+    home, server, _ = _mlx_say(tmp_path, monkeypatch)   # no no_limit declared
+    result = runner.invoke(app, ["say", str(_text_file(tmp_path)), "--top-k", "0"])
+    assert result.exit_code == 1
+    assert "top_k" in str(result.exception) and TEST_MODEL in str(result.exception)
+    assert server.speech_bodies == []
+
+
+def test_say_takes_lock_and_unloads(tmp_path, monkeypatch):
+    home, server, _ = _mlx_say(tmp_path, monkeypatch, models=[OTHER_MODEL])
+    result = runner.invoke(app, ["say", str(_text_file(tmp_path))])
+    assert result.exit_code == 0, result.output
+    first_speech = next(i for i, e in enumerate(server.events) if e[0] == "speech")
+    assert server.index(("delete", OTHER_MODEL)) < first_speech
+    last_speech = max(i for i, e in enumerate(server.events) if e[0] == "speech")
+    assert server.index(("delete", TEST_MODEL)) > last_speech
+    assert server.lock_at_speech and all(server.lock_at_speech)
+    assert not lock_busy(home)
+
+
+def test_say_busy_lock_exit_1(tmp_path, monkeypatch, holder):  # noqa: F811
+    home, server, _ = _mlx_say(tmp_path, monkeypatch, models=[OTHER_MODEL])
+    holder(home)
+    src = _text_file(tmp_path)
+    result = runner.invoke(app, ["say", str(src)])
+    assert result.exit_code == 1
+    assert "the mlx-audio server is in use by emcee pieces" in str(result.exception)
+    assert server.events == []
+    assert not src.with_suffix(".mp3").exists()

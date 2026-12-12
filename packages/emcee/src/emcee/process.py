@@ -15,7 +15,7 @@ manifest rewrite is the package's success marker).
 """
 
 import datetime
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -152,7 +152,8 @@ def speech_for_voicing(config: EmceeConfig, voicing: Voicing):
 def ad_hoc_speech(config: EmceeConfig, *, clone_ref: str | None = None,
                   clone_text: str | None = None, voice: str | None = None,
                   presenter: Presenter | None = None, tts: str | None = None,
-                  tts_model: str | None = None):
+                  tts_model: str | None = None,
+                  sampling: Mapping | None = None):
     """The speech provider for one ad-hoc `emcee say` run.
 
     `tts`/`tts_model` (`--tts`/`--tts-model`) override the backend for this
@@ -176,23 +177,23 @@ def ad_hoc_speech(config: EmceeConfig, *, clone_ref: str | None = None,
         raise EmceeError("--tts-model needs --tts mlx_audio")
     if tts is not None:
         return _ad_hoc_override(config, tts, tts_model, clone_ref=clone_ref,
-                                clone_text=clone_text, voice=voice, presenter=presenter)
+                                clone_text=clone_text, voice=voice, presenter=presenter,
+                                sampling=sampling)
     if presenter is not None:
-        speech, _ = speech_for(config, presenter)
-        return speech
+        return _speech_from(config, presenter,
+                            resolve_tts(config, presenter, sampling=sampling))[0]
     if clone_ref:
-        return speech_provider_for(config, resolve_tts(config, None), voice=None,
+        return speech_provider_for(config, resolve_tts(config, None, sampling=sampling), voice=None,
                                    clone_ref=clone_ref, clone_text=clone_text)
     if voice:
-        return speech_provider_for(config, resolve_tts(config, None), voice=voice,
+        return speech_provider_for(config, resolve_tts(config, None, sampling=sampling), voice=voice,
                                    clone_ref=None, clone_text=None)
-    speech, _ = speech_for(config, None)
-    return speech
+    return _speech_from(config, None, resolve_tts(config, None, sampling=sampling))[0]
 
 
 def _ad_hoc_override(config: EmceeConfig, tts: str, tts_model: str | None, *,
                      clone_ref: str | None, clone_text: str | None, voice: str | None,
-                     presenter: Presenter | None):
+                     presenter: Presenter | None, sampling: Mapping | None = None):
     """`say --tts`: the named backend voices the unchanged voice source.
 
     A preset voice id belongs to the backend it was written for, so a
@@ -240,7 +241,8 @@ def _ad_hoc_override(config: EmceeConfig, tts: str, tts_model: str | None, *,
             raise EmceeError(f"{who}: mlx_audio needs a reference clip (--clone with --clone-text)")
         if not (t or "").strip():
             raise EmceeError(f"{who}: mlx_audio needs the clip's transcript (--clone-text)")
-    resolution = resolve_tts(config, presenter, backend=tts, model=tts_model)
+    resolution = resolve_tts(config, presenter, backend=tts, model=tts_model,
+                             sampling=sampling)
     return speech_provider_for(config, resolution, voice=v, clone_ref=c, clone_text=t)
 
 
