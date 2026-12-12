@@ -7,6 +7,7 @@ depend on its measured values. Register them per test with
 """
 import io
 import json
+import re
 import wave
 
 import httpx
@@ -55,12 +56,14 @@ class MlxServer:
     - transcription: recorded in `transcriptions`; answers `transcript(last)`
       where `last` is the last synthesized input (default: echo `last`), or
       `stt_status` when that is not 200;
-    - DELETE /v1/models: recorded in `deletes`, 204.
+    - GET /v1/models: the loaded `models` (status `get_status`); DELETE removes one and
+      answers `delete_status` (default 204), recorded in `deletes`.
     `down=True` raises ConnectError for every request, `stt_down=True` for
     transcription only (both counted in `connect_attempts`)."""
 
     def __init__(self, *, down: bool = False, stt_down: bool = False, transcript=None,
-                 stt_status: int = 200, speech_status: int = 200):
+                 stt_status: int = 200, speech_status: int = 200, get_status: int = 200,
+                 delete_status: int = 204, models: list[str] | None = None):
         self.down = down
         self.stt_down = stt_down
         self.transcript = transcript
@@ -69,6 +72,10 @@ class MlxServer:
         self.speech_bodies: list[dict] = []
         self.transcriptions: list[httpx.Request] = []
         self.deletes: list[dict] = []
+        self.models: list[str] = list(models or [])
+        self.get_status = get_status
+        self.delete_status = delete_status
+        self.gets = 0
         self.connect_attempts = 0
         self._last_input = ""
 
@@ -81,18 +88,32 @@ class MlxServer:
             body = json.loads(request.content)
             self.speech_bodies.append(body)
             self._last_input = body["input"]
+            if body.get("model") and body["model"] not in self.models:
+                self.models.append(body["model"])
             if self.speech_status != 200:
                 return httpx.Response(self.speech_status, text="Model could not be loaded")
             return httpx.Response(200, content=wav_bytes(plausible_seconds(body["input"])))
         if path == "/v1/audio/transcriptions":
             self.transcriptions.append(request)
+            found = re.search(rb'name="model"\r\n\r\n([^\r]*)\r\n', request.content)
+            if found and found.group(1).decode() not in self.models:
+                self.models.append(found.group(1).decode())
             if self.stt_status != 200:
                 return httpx.Response(self.stt_status, text="transcription failed")
             heard = self.transcript(self._last_input) if self.transcript else self._last_input
             return httpx.Response(200, json={"text": heard})
         if path == "/v1/models" and request.method == "DELETE":
-            self.deletes.append(dict(request.url.params))
-            return httpx.Response(204)
+            params = dict(request.url.params)
+            self.deletes.append(params)
+            if params.get("model_name") in self.models:
+                self.models.remove(params["model_name"])
+            return httpx.Response(self.delete_status)
+        if path == "/v1/models" and request.method == "GET":
+            self.gets += 1
+            if self.get_status != 200:
+                return httpx.Response(self.get_status, text="models error")
+            return httpx.Response(200, json={"object": "list",
+                                             "data": [{"id": m} for m in self.models]})
         return httpx.Response(404, text=f"no route {request.method} {path}")
 
     def transport(self) -> httpx.MockTransport:
@@ -105,8 +126,40 @@ def install_mlx(monkeypatch, server: MlxServer) -> None:
     from functools import partial
 
     from emcee.tts.mlx_audio import MlxAudioProvider
+    from emcee.mlx_session import ModelUnloader
     from emcee.tts.verify import SttClient
+    monkeypatch.setattr("emcee.mlx_session.make_unloader",
+                        lambda url, timeout_s: ModelUnloader(
+                            url, timeout_s=timeout_s, transport=server.transport()))
     monkeypatch.setattr("emcee.tts.MlxAudioProvider",
                         partial(MlxAudioProvider, transport=server.transport(),
                                 sleep=lambda s: None))
     monkeypatch.setattr("emcee.tts.SttClient", partial(SttClient, transport=server.transport()))
+
+
+class FakeUnloader:
+    """An in-memory stand-in for `ModelUnloader`: never touches a socket."""
+
+    def __init__(self, loaded_ids: list[str] | None = None):
+        self.loaded_ids = list(loaded_ids or [])
+        self.gets = 0
+        self.deletes: list[str] = []
+        self.closed = False
+
+    def loaded(self) -> list[str]:
+        self.gets += 1
+        return list(self.loaded_ids)
+
+    def unload(self, server_id: str) -> None:
+        self.deletes.append(server_id)
+        if server_id in self.loaded_ids:
+            self.loaded_ids.remove(server_id)
+
+    def clear_except(self, keep) -> list[str]:
+        removed = [i for i in self.loaded() if i not in keep]
+        for i in removed:
+            self.unload(i)
+        return removed
+
+    def close(self) -> None:
+        self.closed = True
