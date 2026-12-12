@@ -198,6 +198,31 @@ def test_drifted_keeps_a_changed_tts_a_missing_record_and_a_null_block(tmp_path,
     assert _would(result.stdout) == ["attempt", "moved", "norecord"]
 
 
+def test_drifted_picks_a_sampling_change(tmp_path, monkeypatch):
+    qwen = "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16"
+    home, station = station_home(
+        tmp_path, monkeypatch, assign=_ASSIGN,
+        tts=f'[tts]\nbackend = "fake"\nvoice = "h"\n[tts.mlx_audio]\nmodel = "{qwen}"\n')
+    clip = tmp_path / "ref.wav"
+    clip.write_bytes(b"x")
+    save_presenter(home, Presenter(id="gregg", name="Gregg", sex="male", voice_clone=str(clip),
+                                   voice_clone_text="hello", character="c", tts="mlx_audio",
+                                   tts_model=qwen))
+    base = {"backend": "mlx_audio", "model": qwen, "voice": "v"}
+    _voiced(station, "same", tts={**base, "sampling": {"temperature": 0.7, "top_p": 0.95,
+                                                       "top_k": 40}})
+    _voiced(station, "old-qwen", tts=base)       # no sampling key: legacy baseline = today's
+    _voiced(station, "moved", tts={**base, "sampling": {"temperature": 0.5, "top_p": 0.95,
+                                                        "top_k": 40}})
+    _use_speech(monkeypatch, Speech())
+
+    result = runner.invoke(app, ["run", "--keep-script", "--presenter", "gregg",
+                                 "--drifted", "--dry-run"])
+
+    assert result.exit_code == 0, result.output
+    assert _would(result.stdout) == ["moved"]
+
+
 def test_drifted_that_selects_nothing_is_not_the_no_presenter_note(tmp_path, monkeypatch):
     _, station = _home(tmp_path, monkeypatch)
     _voiced(station, "same")

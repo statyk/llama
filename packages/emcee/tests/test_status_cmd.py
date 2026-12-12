@@ -550,7 +550,8 @@ def test_status_no_record_never_drifts(tmp_path, monkeypatch):
     by = {r["slug"]: r for r in json.loads(runner.invoke(app, ["status", "--json"]).output)}
 
     assert by["legacy"]["tts_drifted"] is None and by["legacy-g"]["tts_drifted"] is None
-    assert by["legacy"]["tts_now"] == {"backend": "elevenlabs", "model": DEFAULT_MODELS["elevenlabs"]}
+    assert by["legacy"]["tts_now"] == {"backend": "elevenlabs", "model": DEFAULT_MODELS["elevenlabs"],
+                                         "sampling": None}
     assert "(now:" not in _rows(runner.invoke(app, ["status", "--list"]).output)["legacy-g"]
 
 
@@ -687,10 +688,10 @@ def test_status_json_tts_now_and_drifted_values_and_existing_keys(tmp_path, monk
 
     by = {r["slug"]: r for r in json.loads(runner.invoke(app, ["status", "--json"]).output)}
 
-    now_vox = {"backend": "voxtral", "model": DEFAULT_MODELS["voxtral"]}
+    now_vox = {"backend": "voxtral", "model": DEFAULT_MODELS["voxtral"], "sampling": None}
     assert by["ok"]["tts_now"] == now_vox and by["ok"]["tts_drifted"] is False
     assert by["drift"]["tts_now"] == {"backend": "elevenlabs",
-                                      "model": DEFAULT_MODELS["elevenlabs"]}
+                                      "model": DEFAULT_MODELS["elevenlabs"], "sampling": None}
     assert by["drift"]["tts_drifted"] is True
     assert list(by["unres"]["tts_now"]) == ["unresolved"]
     assert "ghost" in by["unres"]["tts_now"]["unresolved"]
@@ -836,3 +837,88 @@ def test_status_list_has_a_header_unless_no_header(tmp_path, monkeypatch):
     assert lines[0].index("profile") == lines[1].index("alpha")      # header aligned
     plain = runner.invoke(app, ["status", "--list", "--no-header"]).output.splitlines()
     assert [l.split() for l in plain] == [l.split() for l in lines[1:]]
+
+
+# --- sampling drift ----------------------------------------------------------
+
+QWEN = "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16"
+
+
+def _mlx_station(tmp_path, monkeypatch, *, sampling=None, model=QWEN):
+    """House voxtral; profile `alpha` -> presenter `mia`, pinned to mlx_audio
+    on `model`, with an optional [tts_sampling]."""
+    home = tmp_path / "home"
+    station = tmp_path / "station"
+    monkeypatch.setenv("EMCEE_ROOT", str(home))
+    home.mkdir(parents=True)
+    (home / "config.toml").write_text(
+        f'[station]\nroot = "{station}"\n\n[tts]\nbackend = "voxtral"\nvoice = "v"\n\n'
+        '[tts.mlx_audio]\nmodel = "' + model + '"\n'
+        '[tts.mlx_audio.paths]\n"higgs-audio-v3-4b-8bit" = "/models/higgs"\n\n'
+        '[assign.profiles.alpha]\npresenter = "mia"\n')
+    from emcee.config import TTSSampling
+    clip = tmp_path / "ref.wav"
+    clip.write_bytes(b"x")
+    save_presenter(home, Presenter(
+        id="mia", name="Mia", sex="female", voice_clone=str(clip), voice_clone_text="hello",
+        character="c", tts="mlx_audio",
+        tts_model=model, tts_sampling=TTSSampling(**sampling) if sampling else None))
+    return station
+
+
+def _mlx_rec(model=QWEN, **extra):
+    return {"backend": "mlx_audio", "model": model, "voice": "x", **extra}
+
+
+def test_old_qwen_record_without_sampling_at_defaults_is_not_drifted(tmp_path, monkeypatch):
+    station = _mlx_station(tmp_path, monkeypatch)
+    build_package(station, slug="old", voiced=True, profile="alpha")
+    _set_tts(station / "old", _mlx_rec())
+    by = {r["slug"]: r for r in json.loads(runner.invoke(app, ["status", "--json"]).output)}
+    assert by["old"]["tts_drifted"] is False
+    assert runner.invoke(app, ["status", "--drifted"]).output.strip() == "no packages match"
+
+
+def test_presenter_sampling_change_shows_new_sampling(tmp_path, monkeypatch):
+    station = _mlx_station(tmp_path, monkeypatch, sampling={"temperature": 0.9})
+    build_package(station, slug="old", voiced=True, profile="alpha")
+    _set_tts(station / "old", _mlx_rec())
+    out = runner.invoke(app, ["status", "--list"]).output
+    assert "mlx_audio (now: new sampling)" in _rows(out)["old"]
+    assert "old" in _rows(runner.invoke(app, ["status", "--drifted"]).output)
+    by = {r["slug"]: r for r in json.loads(runner.invoke(app, ["status", "--json"]).output)}
+    assert by["old"]["tts_drifted"] is True
+
+
+def test_record_sampling_int_vs_float_not_drifted(tmp_path, monkeypatch):
+    station = _mlx_station(tmp_path, monkeypatch,
+                           sampling={"temperature": 1.0, "top_p": 1.0, "top_k": 40})
+    build_package(station, slug="r", voiced=True, profile="alpha")
+    _set_tts(station / "r", _mlx_rec(sampling={"temperature": 1, "top_p": 1, "top_k": 40}))
+    by = {r["slug"]: r for r in json.loads(runner.invoke(app, ["status", "--json"]).output)}
+    assert by["r"]["tts_drifted"] is False
+
+
+def test_higgs_record_without_sampling_is_unknown_not_drifted(tmp_path, monkeypatch):
+    higgs = "higgs-audio-v3-4b-8bit"
+    station = _mlx_station(tmp_path, monkeypatch, model=higgs)
+    build_package(station, slug="h", voiced=True, profile="alpha")
+    _set_tts(station / "h", _mlx_rec(model=higgs))
+    by = {r["slug"]: r for r in json.loads(runner.invoke(app, ["status", "--json"]).output)}
+    assert by["h"]["tts_drifted"] is False
+    assert "(now:" not in _rows(runner.invoke(app, ["status", "--list"]).output)["h"]
+
+
+def test_json_tts_now_includes_sampling(tmp_path, monkeypatch):
+    station = _mlx_station(tmp_path, monkeypatch)
+    build_package(station, slug="m", voiced=True, profile="alpha")
+    _set_tts(station / "m", _mlx_rec())
+    by = {r["slug"]: r for r in json.loads(runner.invoke(app, ["status", "--json"]).output)}
+    assert by["m"]["tts_now"] == {"backend": "mlx_audio", "model": QWEN,
+                                  "sampling": {"temperature": 0.7, "top_p": 0.95, "top_k": 40}}
+
+
+def test_status_drifted_help_names_sampling():
+    from emcee.cli import _compact_tts_cell
+    assert _compact_tts_cell(("mlx_audio", "m"), ("mlx_audio", "m"), drifted=True, has_now=True,
+                             sampling_only=True) == "mlx_audio (now: new sampling)"

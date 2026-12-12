@@ -16,7 +16,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import NoReturn
+from typing import Mapping, NoReturn
 
 import typer
 from typer.core import TyperGroup
@@ -45,6 +45,7 @@ from emcee.speech_text import load_lexicon, normalize_for_speech
 from emcee.tts.bed import load_bed_pcm
 from emcee.tts.provider import SpeechError
 from emcee.tts.verify import SttClient
+from emcee.tts.registry import sampling_drifted
 from emcee.tts.resolve import TTSResolutionError, resolve_tts
 from emcee.workspace import atomic_write_bytes
 from emcee.station import (AWAITING, PackageStatus, assess, awaiting_fix_reason, effective_profile, identity,
@@ -269,6 +270,9 @@ def _warn_if_tts_changed(manifest: dict, speech, voicing: Voicing) -> None:
         return
     if (tts.get("backend"), tts.get("model")) != (voicing.resolution.backend, speech.model):
         typer.echo("warning: the TTS backend or model changed since this show was voiced; "
+                   "re-rolled clips will sound different from the kept ones", err=True)
+    elif sampling_drifted(tts, getattr(speech, "sampling", None)) is True:
+        typer.echo("warning: the TTS sampling changed since this show was voiced; "
                    "re-rolled clips will sound different from the kept ones", err=True)
 
 
@@ -597,7 +601,7 @@ def run(
     drifted: bool = typer.Option(
         False, "--drifted",
         help="With --keep-script: only packages whose recorded TTS differs from today's "
-             "(no record counts as drifted)"),
+             "(no record counts as drifted; backend, model or sampling)"),
     sample: int = typer.Option(
         None, "--sample", min=1,
         help="Voice a random N of what would be voiced (drawn after every filter and "
@@ -1131,12 +1135,23 @@ class _TtsView:
     now: tuple[str, str | None] | None        # resolved (backend, model)
     unresolved: str | None                # why "now" did not resolve
     has_now: bool                         # False: error/unsupported row, no "now" at all
+    recorded_tts: Mapping | None = None   # the raw usable record
+    now_sampling: dict | None = None      # resolved sampling (mlx_audio only)
+
+    @property
+    def sampling_drifted(self) -> bool | None:
+        """Only meaningful when backend and model match; else None."""
+        if self.recorded_tts is None or self.recorded is None or self.recorded != self.now:
+            return None
+        return sampling_drifted(self.recorded_tts, self.now_sampling)
 
     @property
     def drifted(self) -> bool | None:
         if self.recorded is None or self.now is None:
             return None
-        return self.recorded != self.now
+        if self.recorded != self.now:
+            return True
+        return False if self.sampling_drifted is None else self.sampling_drifted
 
 
 class _TtsNow:
@@ -1146,14 +1161,18 @@ class _TtsNow:
 
     def __init__(self, config: EmceeConfig) -> None:
         self._config = config
-        self._by_profile: dict[str | None, tuple[tuple[str, str | None] | None, str | None]] = {}
+        self._by_profile: dict[str | None, tuple[tuple[str, str | None, dict | None] | None,
+                                                 str | None]] = {}
 
-    def _resolve(self, profile: str | None) -> tuple[tuple[str, str | None] | None, str | None]:
+    def _resolve(self, profile: str | None
+                 ) -> tuple[tuple[str, str | None, dict | None] | None, str | None]:
         if profile not in self._by_profile:
             try:
                 presenter, _title = resolve_assignment(self._config, profile)
                 resolution = resolve_tts(self._config, presenter)
-                self._by_profile[profile] = ((resolution.backend, resolution.model), None)
+                sampling = resolution.sampling.as_dict() if resolution.sampling else None
+                self._by_profile[profile] = (
+                    (resolution.backend, resolution.model, sampling), None)
             except (EmceeError, OSError, ValueError) as exc:
                 # EmceeError covers TTSResolutionError and PresenterError;
                 # load_presenter's read_text can also raise OSError/UnicodeDecodeError
@@ -1163,12 +1182,15 @@ class _TtsNow:
 
     def view(self, s: PackageStatus) -> _TtsView:
         recorded = _recorded_tts(s)
+        raw = s.tts if recorded is not None else None
         if s.state in ("error", "unsupported"):
-            return _TtsView(recorded, None, None, False)
+            return _TtsView(recorded, None, None, False, raw)
         if s.move_problem is not None:
-            return _TtsView(recorded, None, s.move_problem, True)
-        now, err = self._resolve(s.profile)
-        return _TtsView(recorded, now, err, True)
+            return _TtsView(recorded, None, s.move_problem, True, raw)
+        resolved, err = self._resolve(s.profile)
+        if resolved is None:
+            return _TtsView(recorded, None, err, True, raw)
+        return _TtsView(recorded, resolved[:2], err, True, raw, resolved[2])
 
 
 def _status_json_row(config: EmceeConfig, s: PackageStatus, tts_now: _TtsNow) -> dict:
@@ -1192,7 +1214,7 @@ def _tts_now_json(v: _TtsView) -> dict | None:
         return None
     if v.now is None:
         return {"unresolved": v.unresolved}
-    return {"backend": v.now[0], "model": v.now[1]}
+    return {"backend": v.now[0], "model": v.now[1], "sampling": v.now_sampling}
 
 
 def _note_unmatched_profiles(statuses: list[PackageStatus], names) -> None:
@@ -1219,12 +1241,15 @@ def _voiced_by_cell(config: EmceeConfig, s: PackageStatus) -> str:
 
 
 def _compact_tts_cell(recorded: tuple[str, str | None], now: tuple[str, str | None] | None,
-                      *, drifted: bool, has_now: bool) -> str:
+                      *, drifted: bool, has_now: bool, sampling_only: bool = False) -> str:
     """The recorded backend, plus `(now: <backend>)` on a backend drift, `(now: new
     model)` when only the model moved, or `(now: unresolved)`. Models are in --json."""
     cell = recorded[0]
     if drifted and now is not None:
-        cell += " (now: new model)" if now[0] == recorded[0] else f" (now: {now[0]})"
+        if sampling_only:
+            cell += " (now: new sampling)"
+        else:
+            cell += " (now: new model)" if now[0] == recorded[0] else f" (now: {now[0]})"
     elif has_now and now is None:
         cell += " (now: unresolved)"
     return cell
@@ -1236,7 +1261,8 @@ def _tts_cell(s: PackageStatus, v: _TtsView) -> str:
         return "-"
     if v.recorded is None:
         return "?"
-    return _compact_tts_cell(v.recorded, v.now, drifted=v.drifted, has_now=v.has_now)
+    return _compact_tts_cell(v.recorded, v.now, drifted=bool(v.drifted), has_now=v.has_now,
+                             sampling_only=v.sampling_drifted is True)
 
 
 _REASON_SHORT = {"no DJ script (dj_notes block + dj-notes.md required)": "no script",
@@ -1345,7 +1371,7 @@ def status_cmd(
         help="Only shows voiced on this TTS backend (none = unrecorded; repeatable); implies --list"),
     drifted: bool = typer.Option(
         False, "--drifted",
-        help="Only shows whose voice now resolves to a different TTS backend or model; implies --list"),
+        help="Only shows whose voice now resolves to a different TTS backend, model or sampling; implies --list"),
     no_header: bool = typer.Option(
         False, "--no-header", help="With --list (or a filter that implies it): per-show table without its header row, for piping; ignored by the summary and --json views"),
     station_root: Path = typer.Option(

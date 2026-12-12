@@ -520,6 +520,59 @@ def test_no_tts_record_does_not_warn(tmp_path, monkeypatch):
     assert WARNING not in result.output
 
 
+SAMPLING_WARNING = "the TTS sampling changed since this show was voiced"
+_S = {"temperature": 0.7, "top_p": 0.95, "top_k": 40}
+
+
+def _record_sampling(pkg_dir, sampling) -> None:
+    manifest = _manifest(pkg_dir)
+    manifest["dj_audio"]["tts"]["sampling"] = sampling
+    _write_manifest(pkg_dir, manifest)
+
+
+def test_keep_script_fresh_warns_on_sampling_change(tmp_path, monkeypatch):
+    pkg_dir = _voiced(tmp_path, monkeypatch)
+    _record_sampling(pkg_dir, {**_S, "temperature": 0.5})
+    _forbid_llm(monkeypatch)
+    speech = Speech()
+    speech.sampling = dict(_S)
+    _use_speech(monkeypatch, speech)
+
+    result = runner.invoke(app, ["voice", str(pkg_dir), "--keep-script", "--fresh", "99-outro"])
+
+    assert result.exit_code == 0, result.output
+    assert result.stderr.count(SAMPLING_WARNING) == 1
+    assert WARNING in result.stderr
+
+
+def test_keep_script_fresh_no_warning_at_same_sampling(tmp_path, monkeypatch):
+    pkg_dir = _voiced(tmp_path, monkeypatch)
+    _record_sampling(pkg_dir, {"temperature": 0.7, "top_p": 0.95, "top_k": 40.0})
+    _forbid_llm(monkeypatch)
+    speech = Speech()
+    speech.sampling = dict(_S)
+    _use_speech(monkeypatch, speech)
+
+    result = runner.invoke(app, ["voice", str(pkg_dir), "--keep-script", "--fresh", "99-outro"])
+
+    assert result.exit_code == 0, result.output
+    assert SAMPLING_WARNING not in result.stderr
+
+
+def test_keep_script_fresh_no_warning_at_baseline(capsys):
+    """An old Qwen record without `sampling` against today's defaults."""
+    from types import SimpleNamespace
+    qwen = "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16"
+    manifest = {"dj_audio": {"tts": {"backend": "mlx_audio", "model": qwen}}}
+    speech = SimpleNamespace(model=qwen, sampling=dict(_S))
+    voicing = SimpleNamespace(resolution=SimpleNamespace(backend="mlx_audio"))
+    cli_mod._warn_if_tts_changed(manifest, speech, voicing)
+    assert capsys.readouterr().err == ""
+    speech.sampling = {**_S, "top_k": 20}
+    cli_mod._warn_if_tts_changed(manifest, speech, voicing)
+    assert SAMPLING_WARNING in capsys.readouterr().err
+
+
 # --- content-filter repair under --keep-script -------------------------------
 
 
