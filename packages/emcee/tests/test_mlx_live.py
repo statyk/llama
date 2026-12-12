@@ -29,7 +29,8 @@ pytestmark = pytest.mark.live
 URL = os.environ.get("EMCEE_MLX_URL")
 STT_MODEL = os.environ.get("EMCEE_MLX_STT_MODEL")
 REF = Path(os.environ.get("EMCEE_MLX_REF", "~/tts-bakeoff/refs/phil_ex.wav")).expanduser()
-HIGGS_PATH = os.environ.get("EMCEE_MLX_HIGGS_PATH")
+_HIGGS_RAW = os.environ.get("EMCEE_MLX_HIGGS_PATH")
+HIGGS_PATH = str(Path(_HIGGS_RAW).expanduser()) if _HIGGS_RAW else None  # what emcee sends
 REF_TEXT = Path(os.environ.get("EMCEE_MLX_REF_TEXT", "~/tts-bakeoff/refs/phil_ex.txt")).expanduser()
 
 
@@ -87,9 +88,11 @@ def test_live_higgs_say_loads_only_what_it_needs_and_unloads(tmp_path, monkeypat
         probe = ModelUnloader(URL)
         try:
             during.append(probe.loaded())
+        except Exception as exc:
+            during.append([f"<probe failed: {exc}>"])
         finally:
             probe.close()
-        return original_close(self)
+        return original_close(self)  # always: the real unload must run
 
     monkeypatch.setattr(MlxSession, "close", recording_close)
     text = tmp_path / "say.txt"
@@ -110,4 +113,5 @@ def test_live_higgs_say_loads_only_what_it_needs_and_unloads(tmp_path, monkeypat
     assert out.is_file() and out.stat().st_size > 0
     allowed = {HIGGS_PATH} | ({STT_MODEL} if STT_MODEL else set())
     assert during and set(during[0]) <= allowed, during
+    assert HIGGS_PATH in during[0] and (not STT_MODEL or STT_MODEL in during[0]), during
     assert HIGGS_PATH not in after and (not STT_MODEL or STT_MODEL not in after), after
