@@ -530,12 +530,18 @@ def test_pieces_prepare_error_exit_1(env, monkeypatch):
 
 def test_pieces_releases_server_lock_and_unloads_the_stt_model(env, monkeypatch):
     put(env.folder, "with Cracker.")
-    seam(monkeypatch, FakeSpeech(), FakeStt(["With Cracker."]))
-    unloader = FakeUnloader(["other"])
+    speech = FakeSpeech()
+    speech.server_id = "tts/x"  # the TTS id must be kept by the clear, then unloaded after
+    seam(monkeypatch, speech, FakeStt(["With Cracker."]))
+    unloader = FakeUnloader(["other", "tts/x"])
+    at_preflight = []
+    speech.preflight = lambda: at_preflight.append(list(unloader.loaded_ids))
     monkeypatch.setattr("emcee.mlx_session.make_unloader", lambda url, t: unloader)
     r = run(env)
     assert r.exit_code == 0, r.output
-    assert unloader.deletes == ["other", "whisper"]  # before-use clear, then after-use
+    # before-use clear removes only "other"; after-use unloads both models used
+    assert at_preflight == [["tts/x"]]  # the clear kept the TTS model
+    assert unloader.deletes == ["other", "tts/x", "whisper"]
     assert _lock_free(env.home)
 
 
