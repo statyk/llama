@@ -9,6 +9,8 @@ from emcee.tts.elevenlabs import DEFAULT_MODEL as EL_DEFAULT
 from emcee.tts.resolve import DEFAULT_MODELS, TTSResolution, TTSResolutionError, resolve_tts
 from emcee.tts.voxtral import DEFAULT_MODEL as VOX_DEFAULT
 
+from emcee.tts.calibration import QWEN3_TTS_1_7B_BASE as QWEN
+from emcee.tts.registry import HIGGS_AUDIO_V3_4B_8BIT as HIGGS, MLX_MODELS, Sampling
 from tests.mlx_helpers import TEST_CAL, TEST_MODEL, TEST_MODEL_B, calibrate_test_model
 
 
@@ -82,7 +84,8 @@ def test_house_mlx_uses_the_mlx_table_model(monkeypatch):
     calibrate_test_model(monkeypatch)
     r = resolve_tts(cfg(backend="mlx_audio", mlx_audio={"model": TEST_MODEL}), None)
     assert r == TTSResolution(backend="mlx_audio", model=TEST_MODEL, api_key=None,
-                              key_sources=(), presenter=None, pinned=False)
+                              key_sources=(), presenter=None, pinned=False,
+                              sampling=Sampling(0.7, 0.95, 40), server_id=TEST_MODEL)
 
 
 def test_house_mlx_without_a_model_is_an_error():
@@ -171,7 +174,8 @@ def test_mlx_pin_resolution_fields(monkeypatch):
     calibrate_test_model(monkeypatch)
     r = resolve_tts(cfg(mlx_audio={"model": TEST_MODEL}), mlx_host())
     assert r == TTSResolution(backend="mlx_audio", model=TEST_MODEL, api_key=None,
-                              key_sources=(), presenter="phil", pinned=True)
+                              key_sources=(), presenter="phil", pinned=True,
+                              sampling=Sampling(0.7, 0.95, 40), server_id=TEST_MODEL)
 
 
 def test_test_calibration_is_registered_only_inside_a_test(monkeypatch):
@@ -182,3 +186,66 @@ def test_test_calibration_is_registered_only_inside_a_test(monkeypatch):
     # The registration is undone with the monkeypatch: nothing leaks into
     # the production table.
     assert TEST_MODEL not in registry.MLX_MODELS
+
+
+# --- sampling layers and server ids ----------------------------------------
+
+
+def mlx_cfg(**mlx) -> EmceeConfig:
+    return cfg(backend="mlx_audio", mlx_audio=mlx)
+
+
+def test_sampling_layers_first_match_wins(monkeypatch):
+    calibrate_test_model(monkeypatch)
+    c = mlx_cfg(model=TEST_MODEL, sampling={TEST_MODEL: {"top_k": 20, "top_p": 0.9}})
+    p = mlx_host(tts_model=TEST_MODEL, tts_sampling={"top_p": 0.8})
+    res = resolve_tts(c, p, sampling={"temperature": 0.5})
+    assert res.sampling == Sampling(0.5, 0.8, 20)
+
+
+def test_default_sampling_when_nothing_set(monkeypatch):
+    calibrate_test_model(monkeypatch)
+    res = resolve_tts(mlx_cfg(model=TEST_MODEL), None)
+    assert res.sampling == MLX_MODELS[TEST_MODEL].default_sampling
+
+
+def test_disallowed_value_from_config_is_resolution_error():
+    c = mlx_cfg(model=QWEN, sampling={QWEN: {"top_k": 0}})
+    with pytest.raises(TTSResolutionError, match="top_k") as e:
+        resolve_tts(c, None)
+    assert QWEN in str(e.value)
+
+
+def test_higgs_accepts_reference_settings():
+    c = mlx_cfg(model=HIGGS, paths={HIGGS: "/m/h"})
+    res = resolve_tts(c, None, sampling={"temperature": 1.0, "top_p": 1.0, "top_k": 0})
+    assert res.sampling == Sampling(1.0, 1.0, 0)
+
+
+def test_server_id_is_expanded_absolute_path(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    res = resolve_tts(mlx_cfg(model=HIGGS, paths={HIGGS: "~/models/h"}), None)
+    assert res.server_id == str(tmp_path / "models/h")
+    assert res.model == HIGGS
+
+
+def test_config_rejects_relative_path():
+    with pytest.raises(ValueError, match=r"absolute path or.*~|must be an absolute"):
+        mlx_cfg(model=HIGGS, paths={HIGGS: "rel/h"})
+
+
+def test_server_id_defaults_to_name_for_qwen(monkeypatch):
+    calibrate_test_model(monkeypatch)
+    res = resolve_tts(mlx_cfg(model=TEST_MODEL), None)
+    assert res.server_id == TEST_MODEL
+
+
+def test_needs_path_without_paths_entry_errors_naming_the_key():
+    with pytest.raises(TTSResolutionError) as e:
+        resolve_tts(mlx_cfg(model=HIGGS), None)
+    assert '[tts.mlx_audio.paths] "higgs-audio-v3-4b-8bit"' in str(e.value)
+
+
+def test_hosted_resolution_has_no_sampling_or_server_id():
+    r = resolve_tts(cfg(), None, sampling={"temperature": 0.5})
+    assert (r.sampling, r.server_id) == (None, None)

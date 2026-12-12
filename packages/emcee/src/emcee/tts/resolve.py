@@ -9,17 +9,26 @@ broadcast-ready package off air. See spec section 1 "Resolution".
   unpinned presenter never inherits mlx_audio, so changing the house voice
   never moves a presenter.
 - mlx_audio model: presenter.tts_model, else [tts.mlx_audio] model, else an
-  error; a model outside the runaway guard's calibration table is an error.
+  error; a model outside the registry (emcee.tts.registry.MLX_MODELS, which
+  carries the runaway guard's calibration) is an error.
+- mlx_audio sampling, per setting, first set of: the per-render override,
+  the presenter's [tts_sampling], [tts.mlx_audio.sampling."<model>"], the
+  registry default; a value the model does not allow is an error.
+- mlx_audio server id: the [tts.mlx_audio.paths] entry for the model (an
+  absolute folder) when present, else the model name; a model that needs a
+  local folder and has no entry is an error.
 - Hosted model/key: the backend's [tts.<backend>] table, else (only when it
   is the house backend) legacy [tts] model/api_key, else the provider's
   default model / no key (the provider's env var may still supply one).
 """
 from dataclasses import dataclass
+from pathlib import Path
+from typing import Mapping
 
 from emcee.config import HOSTED_BACKENDS, EmceeConfig
 from emcee.errors import EmceeError
 from emcee.presenters import Presenter
-from emcee.tts.registry import MLX_MODELS
+from emcee.tts.registry import MLX_MODELS, Sampling, sampling_problem
 from emcee.tts.elevenlabs import DEFAULT_MODEL as ELEVENLABS_DEFAULT_MODEL
 from emcee.tts.voxtral import DEFAULT_MODEL as VOXTRAL_DEFAULT_MODEL
 
@@ -38,14 +47,18 @@ class TTSResolution:
     key_sources: tuple[str, ...]  # config locations a missing-key error should name
     presenter: str | None         # presenter id; None = the house voice
     pinned: bool                  # True when the presenter's own `tts` or a `say --tts` override chose the backend
+    sampling: Sampling | None = None   # mlx_audio only
+    server_id: str | None = None       # mlx_audio only: what the server loads
 
 
 def resolve_tts(config: EmceeConfig, presenter: Presenter | None, *,
-                backend: str | None = None, model: str | None = None) -> TTSResolution:
+                backend: str | None = None, model: str | None = None,
+                sampling: Mapping[str, float | int] | None = None) -> TTSResolution:
     """`backend`/`model` are `emcee say --tts/--tts-model`'s per-render override:
     the named backend replaces the presenter's pin and the house backend (so the
     unpinned-presenter-under-mlx error does not apply), and `model` replaces the
-    mlx_audio model. With neither, resolution is exactly as before."""
+    mlx_audio model; `sampling` (mlx_audio only, ignored otherwise) overrides
+    individual sampling settings. With none of them, resolution is exactly as before."""
     house = config.tts.backend
     pid = presenter.id if presenter is not None else None
     who = f"presenter {pid!r}" if presenter is not None else "the house voice"
@@ -70,7 +83,28 @@ def resolve_tts(config: EmceeConfig, presenter: Presenter | None, *,
             raise TTSResolutionError(
                 f"{who}: mlx_audio model not calibrated for the runaway guard: {model!r} "
                 f"(calibrated: {known})")
-        return TTSResolution("mlx_audio", model, None, (), pid, pinned)
+        entry = MLX_MODELS[model]
+        mlx = config.tts.mlx_audio
+        layers = [dict(sampling or {}),
+                  presenter.tts_sampling.values() if presenter is not None
+                  and presenter.tts_sampling is not None else {},
+                  mlx.sampling[model].values() if model in mlx.sampling else {}]
+        base = entry.default_sampling
+        chosen = {k: next((layer[k] for layer in layers if layer.get(k) is not None),
+                          getattr(base, k)) for k in ("temperature", "top_p", "top_k")}
+        resolved = Sampling(**chosen)
+        problem = sampling_problem(model, entry, resolved)
+        if problem:
+            raise TTSResolutionError(f"{who}: {problem}")
+        if model in mlx.paths:
+            server_id = str(Path(mlx.paths[model]).expanduser())
+        elif entry.needs_path:
+            raise TTSResolutionError(
+                f'{who}: mlx_audio model {model!r} needs its local folder: set '
+                f'[tts.mlx_audio.paths] "{model}" = "<model folder>"')
+        else:
+            server_id = model
+        return TTSResolution("mlx_audio", model, None, (), pid, pinned, resolved, server_id)
     if backend in HOSTED_BACKENDS:
         sub = getattr(config.tts, backend)
         is_house = backend == house
