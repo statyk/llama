@@ -11,7 +11,7 @@ from typer.testing import CliRunner
 
 import emcee.process as process_mod
 from emcee.audio import _synthesize_dj_audio
-from emcee.cli import _process_one, app
+from emcee.cli import app
 from emcee.config import EmceeConfig, load_config
 from emcee.models import ScriptNotes
 from emcee.package_io import Package
@@ -26,7 +26,7 @@ from emcee.tts.resolve import resolve_tts
 from emcee.tts.verify import (SttClient, Verifier, comparable_words, match_words,
                               preflight_clip_wav, transcript_problem)
 
-from tests.helpers import build_package, no_moves, voicing_for
+from tests.helpers import build_package, no_moves, process_one, voicing_for
 from tests.mlx_helpers import (TEST_MODEL, MlxServer, calibrate_test_model, install_mlx,
                                plausible_seconds, wav_bytes)
 
@@ -459,7 +459,7 @@ def test_mlx_preflight_fails_the_package_on_a_broken_stt_path(tmp_path, monkeypa
     tasks = _forbid_scriptwrite(monkeypatch)
 
     with pytest.raises(SpeechError, match=error):
-        _process_one(load_config(), no_moves(), Package(pkg_dir), False)
+        process_one(load_config(), no_moves(), Package(pkg_dir), False)
 
     assert tasks == []
     assert (pkg_dir / "manifest.json").read_bytes() == before
@@ -479,7 +479,7 @@ def test_hosted_preflight_checks_the_bundled_clip(tmp_path, monkeypatch, server_
     tasks = _forbid_scriptwrite(monkeypatch)
 
     with pytest.raises(SpeechError, match=error):
-        _process_one(load_config(), no_moves(), Package(pkg_dir), False)
+        process_one(load_config(), no_moves(), Package(pkg_dir), False)
 
     assert tasks == []
     assert (pkg_dir / "manifest.json").read_bytes() == before

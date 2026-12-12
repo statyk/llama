@@ -501,7 +501,7 @@ def test_voice_station_root_option_overrides_config(tmp_path, monkeypatch):
 
 import pytest
 
-from emcee.cli import _process_one
+from tests.helpers import process_one
 from emcee.package_io import Package
 from emcee.tts.fake import FakeSpeechProvider
 
@@ -557,7 +557,7 @@ def test_process_one_failed_preflight_spends_nothing_and_keeps_the_manifest(tmp_
     from emcee.tts.provider import SpeechError
 
     with pytest.raises(SpeechError, match="armed to fail preflight"):
-        _process_one(load_config(), no_moves(), Package(pkg_dir), False)
+        process_one(load_config(), no_moves(), Package(pkg_dir), False)
 
     assert scripted == []
     assert (pkg_dir / "manifest.json").read_bytes() == manifest_before
@@ -617,7 +617,7 @@ def test_failed_preflight_still_closes_the_speech_provider(tmp_path, monkeypatch
     from emcee.tts.provider import SpeechError
 
     with pytest.raises(SpeechError, match="armed to fail preflight"):
-        _process_one(load_config(), no_moves(), Package(pkg_dir), False)
+        process_one(load_config(), no_moves(), Package(pkg_dir), False)
     assert closed == [True]
 
 

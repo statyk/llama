@@ -13,7 +13,7 @@ from typer.testing import CliRunner
 from herder import FakeProvider
 
 import emcee.process as process_mod
-from emcee.cli import _process_one, app
+from emcee.cli import app
 from emcee.config import load_config
 from emcee.errors import EmceeError
 from emcee.models import DJAudioBlock, DJClips
@@ -23,8 +23,8 @@ from emcee.presenters import Presenter, save_presenter
 from emcee.station import readiness
 from emcee.tts.voxtral import DEFAULT_MODEL as VOX_DEFAULT
 
-from tests.helpers import (build_package, forbid_spend, no_moves, notes_json, set_dj_audio,
-                           station_home, write_moves_file)
+from tests.helpers import (build_package, forbid_spend, no_moves, notes_json, process_one,
+                           set_dj_audio, station_home, write_moves_file)
 
 runner = CliRunner()
 TTB = "Tedeschi Trucks Band"
@@ -142,7 +142,7 @@ def test_process_one_resolves_the_assignment_exactly_once(tmp_path, monkeypatch)
 
     monkeypatch.setattr(process_mod, "resolve_assignment", counting)
 
-    _process_one(load_config(), no_moves(), Package(pkg_dir), False)
+    process_one(load_config(), no_moves(), Package(pkg_dir), False)
 
     assert seen == ["southern"]
 

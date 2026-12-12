@@ -26,6 +26,8 @@ from herder import HerderError
 from emcee import pieces as pieces_mod
 from emcee.config import DEFAULT_CONFIG_TOML, EmceeConfig, default_root, load_config
 from emcee.errors import EmceeError
+from emcee.mlx_lock import ServerBusy
+from emcee.mlx_session import MlxSession, ServerPrepareError, needs_server, server_ids
 from emcee.models import ScriptNotes
 from emcee.moves import Moves, clear_move, load_moves, record_move
 from emcee.package_io import Package, UnsupportedPackage, rewrite_manifest
@@ -277,7 +279,8 @@ def _warn_if_tts_changed(manifest: dict, speech, voicing: Voicing) -> None:
 
 
 def _process_one(config: EmceeConfig, moves: Moves, pkg: Package, force: bool,
-                 fresh: Sequence[str] = (), keep_script: bool = False) -> None:
+                 fresh: Sequence[str] = (), keep_script: bool = False, *,
+                 mlx: MlxSession) -> None:
     """Script + voice + broadcast-assemble one package. Shared by `run`'s
     per-package loop and `voice`.
 
@@ -287,7 +290,11 @@ def _process_one(config: EmceeConfig, moves: Moves, pkg: Package, force: bool,
 
     Order (strict surface): resolution (including use-time move validation),
     the `keep_script` refusals (no script to keep, written for another
-    presenter), provider construction, then `speech.preflight()`, THEN with
+    presenter), provider construction, then the mlx-audio server's
+    before-use unload (`mlx.prepare`: takes the server lock if this command
+    does not hold it yet, then DELETEs every loaded model but this package's
+    TTS and STT ones, on the first use and at each TTS model switch; a no-op
+    for a package that uses no server), then `speech.preflight()`, THEN with
     `keep_script` and `fresh` the clip adoption, THEN the `--fresh` unlink
     (`fresh` holds already-validated, de-duplicated clip stems), THEN the
     manifest clear, THEN `process_package` (the first LLM spend). So no
@@ -323,6 +330,11 @@ def _process_one(config: EmceeConfig, moves: Moves, pkg: Package, force: bool,
                              "re-voice without --keep-script")
     speech, _bed = speech_for_voicing(config, voicing)
     try:
+        # Before the preflight (the first server request) and before anything is
+        # cleared or unlinked: a busy server or a failed unload changes nothing.
+        tts_id, stt_id = server_ids(config, speech)
+        if tts_id or stt_id:
+            mlx.prepare(tts_id, stt_id)
         speech.preflight()
         if keep_script and fresh:
             _warn_if_tts_changed(manifest, speech, voicing)
@@ -637,6 +649,23 @@ def run(
     <slug>: the station is locked ...` with the holder, then `not attempted:
     <that and the remaining slugs>`, exit 1. `--dry-run` takes no lock.
 
+    When any planned package is voiced on the local mlx-audio server (mlx TTS,
+    or STT verification), `run` also takes the server lock
+    (`<emcee root>/mlx-audio.lock`), once: after the `Proceed?` answer (or
+    `--yes`), before the first package, and held to the end of the run, LLM
+    scripting time included, so no other client loads a model between
+    packages (a scheduled `emcee pieces` skips meanwhile and catches up on its
+    next schedule). Another holder aborts the run before any package: `error:
+    the mlx-audio server is in use by <holder>; try again when it finishes`,
+    exit 1. Before the first mlx package, and again at each switch to a
+    different TTS model, every other loaded model is unloaded; a server error
+    there stops the run like a station lock (`error: <slug>: could not free the
+    mlx-audio server before use: ...`, `not attempted: ...`, exit 1; packages
+    already voiced keep their audio), and never counts toward the
+    consecutive-failure stop. At the end, success or failure, the models the
+    run used are unloaded (best effort; a failure only warns) and the lock is
+    released. `--dry-run` and a declined run never take it.
+
     `--profile NAME` (repeatable) and `--assigned` select by the EFFECTIVE
     profile (a recorded move, else an `\\[assign.artists]` rule, else the
     llama profile). `--dry-run` prints `would voice: <slug>  <profile>
@@ -809,44 +838,80 @@ def run(
             typer.echo("nothing voiced")
             raise typer.Exit(1 if failed else 0)
 
+    # The mlx-audio server lock: after the answer (never across the question,
+    # never on --dry-run), once for the whole run, so no other client reloads a
+    # model between packages. Refused: abort before any package.
+    mlx = MlxSession(config, command="emcee run")
+    if _run_needs_server(config, to_voice):
+        try:
+            mlx.acquire()
+        except ServerBusy as exc:
+            typer.echo(f"error: {exc}", err=True)
+            raise typer.Exit(1)
+
     processed = 0
     consecutive = 0
-    for i, status in enumerate(to_voice):
-        slug = status.path.name
-        try:
-            # Per package, never across the loop or the Proceed? question: llama
-            # is shut out for one package's voicing at most.
-            with station_lock(status.path.absolute().parent, command="emcee run"):
-                _process_one(config, moves, Package(status.path), force, keep_script=keep_script)
-        except StationLocked as exc:
-            typer.echo(f"error: {slug}: {exc}", err=True)
-            for line in exc.details:
-                typer.echo(f"  {line}", err=True)
-            typer.echo(f"not attempted: {', '.join(s.path.name for s in to_voice[i:])}",
-                       err=True)
-            failed = True
-            break
-        except Exception as exc:
-            typer.echo(f"error: {slug}: {_typed_error(exc)}", err=True)
-            for line in getattr(exc, "details", []):
-                typer.echo(f"  {line}", err=True)
-            failed = True
-            consecutive += 1
-            if keep_script and consecutive >= MAX_CONSECUTIVE_FAILURES:
-                rest = [s.path.name for s in to_voice[i + 1:]]
-                typer.echo(f"stopping after {MAX_CONSECUTIVE_FAILURES} consecutive failures "
-                           "(each clears dj_audio on a show that may be airing)", err=True)
-                if rest:
-                    typer.echo(f"not attempted: {', '.join(rest)}", err=True)
+    try:
+        for i, status in enumerate(to_voice):
+            slug = status.path.name
+            try:
+                # Per package, never across the loop or the Proceed? question: llama
+                # is shut out for one package's voicing at most.
+                with station_lock(status.path.absolute().parent, command="emcee run"):
+                    _process_one(config, moves, Package(status.path), force,
+                                 keep_script=keep_script, mlx=mlx)
+            except (StationLocked, ServerBusy, ServerPrepareError) as exc:
+                # Every later package would hit the same lock or server: stop here,
+                # and never count it toward the consecutive-failure stop.
+                typer.echo(f"error: {slug}: {exc}", err=True)
+                for line in getattr(exc, "details", []):
+                    typer.echo(f"  {line}", err=True)
+                typer.echo(f"not attempted: {', '.join(s.path.name for s in to_voice[i:])}",
+                           err=True)
+                failed = True
                 break
-            continue
-        consecutive = 0
-        processed += 1
-        typer.echo(f"voiced: {slug}")
+            except Exception as exc:
+                typer.echo(f"error: {slug}: {_typed_error(exc)}", err=True)
+                for line in getattr(exc, "details", []):
+                    typer.echo(f"  {line}", err=True)
+                failed = True
+                consecutive += 1
+                if keep_script and consecutive >= MAX_CONSECUTIVE_FAILURES:
+                    rest = [s.path.name for s in to_voice[i + 1:]]
+                    typer.echo(f"stopping after {MAX_CONSECUTIVE_FAILURES} consecutive failures "
+                               "(each clears dj_audio on a show that may be airing)", err=True)
+                    if rest:
+                        typer.echo(f"not attempted: {', '.join(rest)}", err=True)
+                    break
+                continue
+            consecutive = 0
+            processed += 1
+            typer.echo(f"voiced: {slug}")
+    finally:
+        mlx.close()  # after-use unload (best effort, warns) and the server lock's release
 
     typer.echo(f"{processed} package(s) voiced" + (" (with errors)" if failed else ""))
     if failed:
         raise typer.Exit(1)
+
+
+def _run_needs_server(config: EmceeConfig, to_voice: Sequence[PackageStatus]) -> bool:
+    """Whether any package `run` is about to voice resolves to the mlx-audio
+    server (mlx TTS, or STT verification of its backend). A package that does
+    not resolve is ignored here: it fails on its own, as an error row."""
+    seen: set[str | None] = set()
+    for s in to_voice:
+        if s.profile in seen:
+            continue
+        seen.add(s.profile)
+        try:
+            presenter, _title = resolve_assignment(config, s.profile)
+            resolution = resolve_tts(config, presenter)
+        except (EmceeError, OSError, ValueError):
+            continue
+        if needs_server(config, resolution):
+            return True
+    return False
 
 
 @app.command("voice")
@@ -913,6 +978,18 @@ def voice_cmd(
     absolute parent (the delivered folder); a lock held by another writer is
     such a failure (`error: <slug>: the station is locked ...`, the holder),
     and nothing is touched.
+
+    A package voiced on the local mlx-audio server (mlx TTS, or STT
+    verification) also takes the server lock (`<emcee root>/mlx-audio.lock`)
+    after resolution and the keep-script and awaiting-fix refusals, and before
+    the preflight; another holder refuses it (`error: <slug>: the mlx-audio
+    server is in use by <holder>; try again when it finishes`, exit 1,
+    nothing touched). Under the lock, every loaded model but the ones this
+    package uses is unloaded before the preflight (a server error there fails
+    the same way: `could not free the mlx-audio server before use`); on exit,
+    success or failure, the models it used are unloaded (`[tts.mlx_audio]
+    unload_after`; a failure only warns) and the lock is released. A hosted
+    voice never touches the server or the lock.
     """
     if force and fresh and keep_script:
         _usage("--force with --fresh and --keep-script: --fresh here means only the named "
@@ -938,16 +1015,20 @@ def voice_cmd(
             )
         stems = list(dict.fromkeys(fresh))  # dedupe: a repeated stem must not double-unlink
 
+    mlx = MlxSession(config, command="emcee voice")
     try:
         # `.absolute()`: `Path(".").parent` is `.`, so `emcee voice .` from inside
         # a package would otherwise lock the package itself.
         with station_lock(pkg.dir.absolute().parent, command="emcee voice"):
-            _process_one(config, moves, pkg, force, fresh=stems, keep_script=keep_script)
+            _process_one(config, moves, pkg, force, fresh=stems, keep_script=keep_script,
+                         mlx=mlx)
     except Exception as exc:
         typer.echo(f"error: {pkg.dir.name}: {_typed_error(exc)}", err=True)
         for line in getattr(exc, "details", []):
             typer.echo(f"  {line}", err=True)
         raise typer.Exit(1)
+    finally:
+        mlx.close()  # after-use unload (best effort, warns) and the server lock's release
     typer.echo(f"voiced: {pkg.dir}")
 
 

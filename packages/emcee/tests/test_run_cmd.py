@@ -821,7 +821,7 @@ def test_run_skips_a_marked_package_and_spends_nothing(tmp_path, monkeypatch):
 
 
 def test_process_one_rereads_the_manifest(tmp_path, monkeypatch):
-    from emcee.cli import _process_one
+    from tests.helpers import process_one
     from emcee.config import load_config
     from emcee.package_io import Package
     from tests.helpers import mark_awaiting_fix, no_moves
@@ -837,7 +837,7 @@ def test_process_one_rereads_the_manifest(tmp_path, monkeypatch):
 
     with pytest.raises(EmceeError, match=r"^awaiting fix from llama \(changed by the held-backlog "
                        r"fixes: titles\); re-deliver from llama first$"):
-        _process_one(load_config(), no_moves(), pkg, False)
+        process_one(load_config(), no_moves(), pkg, False)
 
     assert calls == []
     assert (pkg_dir / "manifest.json").read_bytes() == before

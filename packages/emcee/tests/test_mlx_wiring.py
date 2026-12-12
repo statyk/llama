@@ -10,7 +10,7 @@ from herder import FakeProvider
 from typer.testing import CliRunner
 
 import emcee.process as process_mod
-from emcee.cli import _process_one, app
+from emcee.cli import app
 from emcee.config import EmceeConfig, load_config
 from emcee.errors import EmceeError
 from emcee.package_io import Package
@@ -24,7 +24,7 @@ from emcee.tts.registry import HIGGS_AUDIO_V3_4B_8BIT, QWEN3_TTS_1_7B_BASE
 from emcee.tts.resolve import resolve_tts
 from emcee.tts.voxtral import VoxtralProvider
 
-from tests.helpers import build_package, no_moves
+from tests.helpers import build_package, no_moves, process_one
 from tests.mlx_helpers import TEST_MODEL, MlxServer, calibrate_test_model, install_mlx, wav_bytes
 
 runner = CliRunner()
@@ -240,7 +240,12 @@ def test_no_fallback_when_the_mlx_server_is_down(tmp_path, monkeypatch, command,
 
     assert result.exit_code == 1
     assert constructed == []
-    assert server.connect_attempts == 2  # one call, retried once, then failed
+    # One speech call, retried once, then failed; `run` and `voice` also make the
+    # before-use GET (unreachable: silent, the preflight reports it) and the
+    # after-use DELETE (unreachable: a warning, never the exit code).
+    assert server.connect_attempts == (2 if command == "say" else 4)
+    if command != "say":
+        assert f"warning: could not unload {TEST_MODEL} from mlx-audio" in result.stderr
     message = str(result.exception) if command == "say" else result.stderr
     assert "mlx-audio server not reachable at http://127.0.0.1:8000" in message
 
@@ -269,7 +274,7 @@ def test_dead_server_leaves_a_voiced_package_untouched(tmp_path, monkeypatch):
     tasks = _arm_llm(monkeypatch)
 
     with pytest.raises(SpeechError, match="not reachable"):
-        _process_one(load_config(), no_moves(), Package(pkg_dir), False)
+        process_one(load_config(), no_moves(), Package(pkg_dir), False)
 
     assert tasks == []  # no scriptwrite call
     assert (pkg_dir / "manifest.json").read_bytes() == before
@@ -479,7 +484,7 @@ def test_a_config_only_failure_spends_nothing_and_keeps_the_package(tmp_path, mo
 
     if driver == "_process_one":
         with pytest.raises(EmceeError, match=re.escape(error)):
-            _process_one(load_config(), no_moves(), Package(pkg_dir), False, fresh=["set1-intro"])
+            process_one(load_config(), no_moves(), Package(pkg_dir), False, fresh=["set1-intro"])
     else:
         result = runner.invoke(app, ["voice", str(pkg_dir), "--fresh", "set1-intro"])
         assert result.exit_code == 1

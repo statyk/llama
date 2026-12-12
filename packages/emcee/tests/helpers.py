@@ -179,6 +179,15 @@ def no_moves() -> Moves:
     return Moves(path=_NO_ROOT / "moves.json", exists=False, entries={})
 
 
+def process_one(config, moves, pkg, force=False, **kwargs) -> None:
+    """`cli._process_one` under its own mlx-audio session, closed after, as
+    `emcee voice` runs it."""
+    from emcee.cli import _process_one
+    from emcee.mlx_session import MlxSession
+    with MlxSession(config, command="emcee voice") as mlx:
+        _process_one(config, moves, pkg, force, mlx=mlx, **kwargs)
+
+
 def voicing_for(config, pkg):
     """The one resolution `_process_one` would make for `pkg` with no moves:
     for tests that drive `process_package` directly."""
