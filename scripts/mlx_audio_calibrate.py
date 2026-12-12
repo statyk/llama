@@ -828,12 +828,21 @@ def parse_footprint_bytes(text: str) -> int | None:
     return int(float(m.group(1)) * _UNIT[m.group(2).upper()]) if m else None
 
 
+def current_footprint_bytes(text: str) -> int | None:
+    """The CURRENT footprint of `footprint -p` output: the `phys_footprint:` line
+    (exact key, so `phys_footprint_peak:` -- the lifetime high-water mark -- is
+    excluded), else the header `Footprint:` line; that line's first size."""
+    lines = [line.strip().lower() for line in (text or "").splitlines()]
+    for key in ("phys_footprint:", "footprint:"):
+        for line in lines:
+            if line.startswith(key):
+                return parse_footprint_bytes(line)
+    return None
+
+
 def footprint_bytes(pid: int) -> int | None:
-    """The largest size on any footprint line of `footprint -p PID`."""
     out = subprocess.run(["footprint", "-p", str(pid)], capture_output=True, text=True).stdout
-    sizes = [parse_footprint_bytes(line) for line in out.splitlines()
-             if "footprint" in line.lower()]
-    return max((x for x in sizes if x is not None), default=None)
+    return current_footprint_bytes(out)
 
 
 class FootprintPoller:
@@ -895,9 +904,10 @@ def voxtral_key() -> str | None:
 
 
 @contextlib.contextmanager
-def server_session(url: str, model: str):
+def server_session(url: str, model: str, stt_models: tuple[str, ...] = ()):
     """The server-using part of a run: the mlx-audio server lock, every other
-    model cleared first, and `model` unloaded on the way out however it ends."""
+    model cleared first, and `model` and every STT model unloaded on the way
+    out however it ends."""
     try:
         with mlx_lock(default_root(), command="mlx_audio_calibrate.py"):
             unloader = ModelUnloader(url, transport=TRANSPORT)
@@ -910,6 +920,8 @@ def server_session(url: str, model: str):
                 log(f"cleared before use: {removed or 'nothing loaded'}")
                 yield unloader
             finally:
+                for stt_id in stt_models:
+                    unload(unloader, stt_id)
                 unload(unloader, model)
                 unloader.close()
     except ServerBusy as e:
@@ -1106,7 +1118,7 @@ def main(argv: list[str] | None = None) -> None:
                 ap.error(f"--reuse would render more units with {key} {now!r}, but the data "
                          f"file was rendered with {data[key]!r}")
     if a.measure_frame_rate:
-        with server_session(a.url, a.model) as unloader:
+        with server_session(a.url, a.model, tuple(models)) as unloader:
             measure_frame_rate_run(a, out, frame_rate_hz, sampling, fixed_fields, primary,
                                    unloader)
         return
@@ -1116,7 +1128,7 @@ def main(argv: list[str] | None = None) -> None:
         stamp(data, models, frame_rate_hz)
         ensure_runaways(data, out)
     if needs_server(data, models):
-        with server_session(a.url, a.model) as unloader:
+        with server_session(a.url, a.model, tuple(models)) as unloader:
             data = server_work(a, out, data, models, primary, frame_rate_hz, sampling,
                                fixed_fields, unloader)
     if a.rescore:

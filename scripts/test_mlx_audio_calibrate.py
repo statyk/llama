@@ -190,8 +190,7 @@ def test_measure_frame_rate_stt_while_loaded_order(server, tmp_path):
     body = [k for k, _ in kinds]
     assert body.count("SPEECH") == 2
     tail = kinds[kinds.index(("TRANSCRIBE", None)):]
-    assert tail == [("TRANSCRIBE", None), ("DELETE", STT), ("DELETE", HIGGS), ("DELETE", HIGGS)] \
-        or tail == [("TRANSCRIBE", None), ("DELETE", STT), ("DELETE", HIGGS)]
+    assert tail[:3] == [("TRANSCRIBE", None), ("DELETE", STT), ("DELETE", HIGGS)]
     assert body.index("TRANSCRIBE") > max(i for i, k in enumerate(body) if k == "SPEECH")
     speech = [v for k, v in server.log if k == "SPEECH"]
     assert [b["max_tokens"] for b in speech] == [100, 200]
@@ -233,3 +232,31 @@ def test_help_exits_zero_and_requests_nothing(server, capsys):
         cal.main(["--help"])
     assert e.value.code == 0
     assert server.log == []
+
+
+REAL_FOOTPRINT = """\
+Footprint: 37 MB (16384 bytes per page)
+
+phys_footprint: 37 MB
+phys_footprint_peak: 838 MB
+"""
+
+
+def test_current_footprint_ignores_the_lifetime_peak():
+    assert cal.current_footprint_bytes(REAL_FOOTPRINT) == 37 * 1024 ** 2
+    # no phys_footprint line: fall back to the header
+    assert cal.current_footprint_bytes("Footprint: 5.4 GB (16384 bytes per page)\n"
+                                       "phys_footprint_peak: 9 GB\n") == int(5.4 * 1024 ** 3)
+    assert cal.current_footprint_bytes("phys_footprint_peak: 9 GB") is None
+
+
+def test_stt_model_unloaded_when_its_transcription_fails(server, tmp_path, monkeypatch):
+    def failing(self, wav):
+        raise cal.SpeechError("transcription blew up")
+
+    monkeypatch.setattr(cal.SttClient, "transcribe", failing)
+    with pytest.raises(cal.SpeechError):
+        cal.main(["--url", "http://x", "--stt-model", STT, "--out", str(tmp_path / "m.json"),
+                  "--model", HIGGS, "--measure-frame-rate", "--stt-while-loaded"])
+    deletes = [v for k, v in server.log if k == "DELETE"]
+    assert STT in deletes and HIGGS in deletes
