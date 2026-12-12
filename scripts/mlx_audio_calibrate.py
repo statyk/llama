@@ -24,6 +24,24 @@ STT model), and the comparison in `analyse`.
         --out docs/superpowers/2026-10-12-mlx-audio-calibration-data.json \\
         [--voxtral] [--server-pid PID] [--station-root /Volumes/media/lma-radio/delivered]
 
+Any mlx model, any sampling (--model is the SERVER id: a path for Higgs). Higgs:
+
+    ./.venv/bin/python scripts/mlx_audio_calibrate.py --url http://127.0.0.1:8781 \\
+        --model /path/to/higgs-audio-v3-4b-8bit --frame-rate 25 \\
+        --temperature 0.7 --top-p 0.95 --top-k 40 --footprint-poll --server-pid PID \\
+        --stt-model <primary stt model> --clips-dir <scratch dir> --out <data file>
+
+Measure the codec frame rate (two renders at max_tokens 100 and 200; optionally
+with the STT model loaded too) and exit:
+
+    ./.venv/bin/python scripts/mlx_audio_calibrate.py --url ... --model <id> \\
+        --stt-model <stt> --out <file> --measure-frame-rate \\
+        [--stt-while-loaded] [--footprint-poll --server-pid PID]
+
+The server-using part takes the mlx-audio server lock (refused while another
+emcee command or script holds it), clears every other loaded model first, and
+unloads --model when it ends, however it ends.
+
 Re-derive from the saved units after the operator's classification, without
 rendering anything (a transcription pass runs only for a model with missing
 results, so a complete data file needs no server):
@@ -42,8 +60,11 @@ import io
 import json
 import math
 import os
+import re
 import statistics
 import subprocess
+import sys
+import threading
 import time
 import tomllib
 import wave
@@ -54,12 +75,15 @@ import httpx
 
 import emcee.tts.verify as verify_mod
 from emcee.audio import _split_sentences
+from emcee.config import default_root
+from emcee.mlx_lock import ServerBusy, mlx_lock
+from emcee.mlx_session import ModelUnloader, ServerUnreachable, UnloadError
 from emcee.speech_text import load_lexicon, normalize_for_speech
 from emcee.tts.calibration import (ModelCalibration, cap_seconds, guard_problem, max_tokens_for,
                                    text_units)
 from emcee.tts.mlx_audio import MlxAudioProvider
 from emcee.tts.provider import SpeechError
-from emcee.tts.registry import MLX_MODELS
+from emcee.tts.registry import Sampling
 from emcee.tts.verify import SttClient, comparable_words, match_words, transcript_problem
 from emcee.tts.voxtral import VoxtralProvider
 
@@ -67,11 +91,27 @@ QWEN = "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16"
 HOME = Path.home()
 BAKEOFF = HOME / "tts-bakeoff"
 SAMPLES = HOME / ".emcee" / "samples"
-# Deliberately generous: the measurement must see raw durations, so only a
-# gross runaway (> ~0.45 s per character) trips it.
-MEASURE_CAL = ModelCalibration(frame_rate_hz=12.5, cap_floor_s=20.0, cap_s_per_char=0.5,
-                               max_floor_s=10.0, max_s_per_char=0.45, min_s_per_char=0.0,
-                               min_slack_s=0.0, cap_margin_s=1.0)
+DEFAULT_FRAME_RATE_HZ = 12.5
+# Test seam: every httpx client the script builds takes this transport.
+TRANSPORT: httpx.BaseTransport | None = None
+# One fixed passage, long enough that 200 codec tokens never finish it early
+# (200 tokens is 8 s at 25 Hz, 16 s at 12.5 Hz).
+FRAME_RATE_PASSAGE = (
+    "The band came out of the second set slowly, easing into a long, patient jam that "
+    "wandered through a half dozen keys before it found its way home again. The crowd "
+    "leaned in, and for a few minutes nobody moved at all. Then the drummers picked up "
+    "the pace, the bass answered, and the whole room began to sway together, one slow "
+    "step after another, as the evening settled down around them like a warm blanket.")
+FRAME_RATE_TOKENS = (100, 200)
+FOOTPRINT_INTERVAL_S = 0.5
+
+
+def measure_cal(frame_rate_hz: float) -> ModelCalibration:
+    """Deliberately generous: the measurement must see raw durations, so only a
+    gross runaway (> ~0.45 s per character) trips it."""
+    return ModelCalibration(frame_rate_hz=frame_rate_hz, cap_floor_s=20.0, cap_s_per_char=0.5,
+                            max_floor_s=10.0, max_s_per_char=0.45, min_s_per_char=0.0,
+                            min_slack_s=0.0, cap_margin_s=1.0)
 OTHER_VOICES = ["monroe1", "kurt1", "troymcclure2", "billgraham2"]
 N_SENTENCES = 50
 N_VOXTRAL = 10
@@ -204,9 +244,10 @@ def synthesize_raw(provider, text: str) -> tuple[bytes, str | None]:
     """The take and, for mlx, the measurement guard's verdict -- without
     raising on it, so a capped take is still saved for the operator to hear."""
     if isinstance(provider, MlxAudioProvider):
-        mt = max_tokens_for(MEASURE_CAL, text)
+        mc = provider._cal  # the run's measurement calibration (measure_cal)
+        mt = max_tokens_for(mc, text)
         wav = provider._post(text, mt)
-        return wav, guard_problem(MEASURE_CAL, text, provider._read_wav(wav), mt)
+        return wav, guard_problem(mc, text, provider._read_wav(wav), mt)
     return provider.synthesize(text, fmt="wav"), None
 
 
@@ -231,23 +272,33 @@ def render(kind: str, voice: str, provider, text: str, clip: Path) -> dict:
     return rec
 
 
-def unload(url: str, model: str) -> int | None:
-    """Free a model on the server; 204 and 404 (not loaded) are both fine."""
+def unload(unloader: ModelUnloader, model: str) -> bool:
+    """Free a model on the server (ModelUnloader: 204 and 404 are both fine);
+    logs the outcome and never raises. True when the server took the request."""
     try:
-        resp = httpx.delete(url.rstrip("/") + "/v1/models", params={"model_name": model},
-                            timeout=60)
-    except httpx.HTTPError as e:
+        unloader.unload(model)
+    except (ServerUnreachable, UnloadError) as e:
         log(f"unload {model}: {type(e).__name__}: {e}")
-        return None
-    log(f"unload {model}: {resp.status_code}")
-    return resp.status_code
+        return False
+    log(f"unload {model}: ok")
+    return True
 
 
-def render_all(data: dict, out: Path, url: str, use_voxtral: bool, server_pid: int | None) -> None:
+def make_provider(*, url: str, model: str, clone_ref: str, clone_text: str,
+                  calibration: ModelCalibration, sampling: Sampling,
+                  fixed_fields: dict) -> MlxAudioProvider:
+    return MlxAudioProvider(url=url, model=model, server_id=model, clone_ref=clone_ref,
+                            clone_text=clone_text, calibration=calibration, sampling=sampling,
+                            fixed_fields=fixed_fields, transport=TRANSPORT)
+
+
+def render_all(data: dict, out: Path, url: str, use_voxtral: bool, server_pid: int | None, *,
+               model: str, frame_rate_hz: float, sampling: Sampling, fixed_fields: dict) -> None:
     clips = Path(data["clips_dir"])
     clips.mkdir(parents=True, exist_ok=True)
     units, plan = data["units"], data["plan"]
     providers: dict = {}
+    mc = measure_cal(frame_rate_hz)
 
     def provider_for(name: str):
         if name not in providers:
@@ -257,10 +308,9 @@ def render_all(data: dict, out: Path, url: str, use_voxtral: bool, server_pid: i
                                                    api_key=key) if key else None)
             else:
                 v = next(v for v in data["voices"] if v["name"] == name)
-                providers[name] = MlxAudioProvider(url=url, model=QWEN, clone_ref=v["clip"],
-                                                   clone_text=v["text"], calibration=MEASURE_CAL,
-                                                   sampling=MLX_MODELS[QWEN].default_sampling,
-                                                   fixed_fields=MLX_MODELS[QWEN].fixed_fields)
+                providers[name] = make_provider(url=url, model=model, clone_ref=v["clip"],
+                                                clone_text=v["text"], calibration=mc,
+                                                sampling=sampling, fixed_fields=fixed_fields)
         return providers[name]
 
     for item in plan[len(units):]:
@@ -364,14 +414,15 @@ def rescore(data: dict) -> int:
     return n
 
 
-def transcribe_pass(data: dict, out: Path, url: str, model: str, server_pid: int | None) -> None:
+def transcribe_pass(data: dict, out: Path, url: str, model: str, server_pid: int | None,
+                    unloader: ModelUnloader) -> None:
     """Transcribe every unit and runaway still lacking a result for `model`."""
     todo = [r for r in data["units"] + data["runaways"]
             if r.get("clip") and "transcript" not in r["stt"].get(model, {})]
     if not todo:
         return
     log(f"transcription pass {model}: {len(todo)} clips")
-    stt = SttClient(url=url, model=model)
+    stt = SttClient(url=url, model=model, transport=TRANSPORT)
     for n, r in enumerate(todo, 1):
         t = time.time()
         try:
@@ -384,11 +435,7 @@ def transcribe_pass(data: dict, out: Path, url: str, model: str, server_pid: int
         if n % 5 == 0:
             save(out, data)
     data.setdefault("footprint_stt", {})[model] = footprint(server_pid)
-    try:
-        stt.unload()
-        log(f"unloaded {model}")
-    except SpeechError as e:
-        log(f"unload {model}: {e}")
+    unload(unloader, model)
     stt.close()
     save(out, data)
 
@@ -550,7 +597,7 @@ def guard_checks_for(cal: ModelCalibration, mlx: list[dict], runaways: list[dict
 
 
 def recommend(units: list[dict], runaways: list[dict], models: list[str],
-              max_spc_override: float | None = None) -> dict:
+              max_spc_override: float | None = None, *, frame_rate_hz: float) -> dict:
     """Derivation rules (the evidence doc restates them):
     clean = status ok, not a loop (under any STT model), not classified a
       defect (`classify`).
@@ -576,7 +623,7 @@ def recommend(units: list[dict], runaways: list[dict], models: list[str],
     max_spc = ceil_to(max((u["seconds"] / 0.8 - max_floor_s) / u["chars"] for u in mlx), 0.005)
     min_spc = max(0.0, floor_to(min((u["seconds"] / 1.25 + min_slack_s) / u["chars"]
                                     for u in mlx), 0.005))
-    cal = ModelCalibration(frame_rate_hz=12.5, cap_floor_s=max_floor_s + 3.0,
+    cal = ModelCalibration(frame_rate_hz=frame_rate_hz, cap_floor_s=max_floor_s + 3.0,
                            cap_s_per_char=max_spc, max_floor_s=max_floor_s,
                            max_s_per_char=max_spc, min_s_per_char=min_spc,
                            min_slack_s=min_slack_s, cap_margin_s=1.0)
@@ -771,6 +818,73 @@ def footprint(pid: int | None) -> str | None:
     return "\n".join(line for line in out.splitlines() if "footprint" in line.lower())[:2000]
 
 
+_SIZE = re.compile(r"(\d+(?:\.\d+)?)\s*(B|KB|MB|GB|TB)\b", re.IGNORECASE)
+_UNIT = {"B": 1, "KB": 1024, "MB": 1024 ** 2, "GB": 1024 ** 3, "TB": 1024 ** 4}
+
+
+def parse_footprint_bytes(text: str) -> int | None:
+    """The first size in a `footprint` line ("5.4 GB", "812 MB"), in bytes."""
+    m = _SIZE.search(text or "")
+    return int(float(m.group(1)) * _UNIT[m.group(2).upper()]) if m else None
+
+
+def footprint_bytes(pid: int) -> int | None:
+    """The largest size on any footprint line of `footprint -p PID`."""
+    out = subprocess.run(["footprint", "-p", str(pid)], capture_output=True, text=True).stdout
+    sizes = [parse_footprint_bytes(line) for line in out.splitlines()
+             if "footprint" in line.lower()]
+    return max((x for x in sizes if x is not None), default=None)
+
+
+class FootprintPoller:
+    """A daemon thread sampling the server's footprint; `stop()` returns the peak."""
+
+    def __init__(self, pid: int, interval_s: float = FOOTPRINT_INTERVAL_S, reader=footprint_bytes):
+        self.pid, self.interval_s, self._reader = pid, interval_s, reader
+        self.peak: int | None = None
+        self.samples = 0
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            try:
+                v = self._reader(self.pid)
+            except Exception:  # a failed sample is a gap, not an abort
+                v = None
+            if v is not None and (self.peak is None or v > self.peak):
+                self.peak = v
+            self.samples += 1
+            self._stop.wait(self.interval_s)
+
+    def start(self) -> "FootprintPoller":
+        self._thread.start()
+        return self
+
+    def stop(self) -> int | None:
+        self._stop.set()
+        self._thread.join(timeout=30)
+        return self.peak
+
+
+def frame_rate_from(n1: int, d1: float, n2: int, d2: float) -> float:
+    """Codec frames per second from two renders of one passage at different
+    max_tokens (the difference cancels the delay pattern's fixed offset)."""
+    return round((n2 - n1) / (d2 - d1), 6)
+
+
+def resolve_frame_rate(data: dict, given: float | None, *, reuse: bool) -> float:
+    """The run's frame rate. With --reuse, the data file's recorded rate (12.5
+    when absent); a given --frame-rate that differs from it is an error."""
+    if not reuse:
+        return DEFAULT_FRAME_RATE_HZ if given is None else given
+    recorded = data.get("frame_rate_hz", DEFAULT_FRAME_RATE_HZ)
+    if given is not None and given != recorded:
+        raise ValueError(f"--frame-rate {given} differs from the data file's "
+                         f"frame_rate_hz {recorded}")
+    return recorded
+
+
 def voxtral_key() -> str | None:
     if os.environ.get("MISTRAL_API_KEY"):
         return os.environ["MISTRAL_API_KEY"]
@@ -780,12 +894,179 @@ def voxtral_key() -> str | None:
     return None
 
 
-def main() -> None:
+@contextlib.contextmanager
+def server_session(url: str, model: str):
+    """The server-using part of a run: the mlx-audio server lock, every other
+    model cleared first, and `model` unloaded on the way out however it ends."""
+    try:
+        with mlx_lock(default_root(), command="mlx_audio_calibrate.py"):
+            unloader = ModelUnloader(url, transport=TRANSPORT)
+            try:
+                try:
+                    removed = unloader.clear_except({model})
+                except (ServerUnreachable, UnloadError) as e:
+                    print(f"could not clear the server before use: {e}")
+                    raise SystemExit(1) from e
+                log(f"cleared before use: {removed or 'nothing loaded'}")
+                yield unloader
+            finally:
+                unload(unloader, model)
+                unloader.close()
+    except ServerBusy as e:
+        print(e)
+        raise SystemExit(1) from e
+
+
+def measure_frame_rate_run(a, out: Path, frame_rate_hz: float, sampling: Sampling,
+                           fixed_fields: dict, primary: str, unloader: ModelUnloader) -> None:
+    """Render FRAME_RATE_PASSAGE at max_tokens 100 and 200 (no guard) and store
+    frame_rate_hz = 100 / (d200 - d100); optionally transcribe the 200-token
+    clip with the STT model while the TTS model is still loaded."""
+    voice = {"clip": str(BAKEOFF / "refs" / "phil_ex.wav"),
+             "text": (BAKEOFF / "refs" / "phil_ex.txt").read_text().strip()}
+    provider = make_provider(url=a.url, model=a.model, clone_ref=voice["clip"],
+                             clone_text=voice["text"], calibration=measure_cal(frame_rate_hz),
+                             sampling=sampling, fixed_fields=fixed_fields)
+    data: dict = {"mode": "measure-frame-rate", "date": time.strftime("%Y-%m-%d"),
+                  "model": a.model, "sampling": sampling.as_dict(), "fixed_fields": fixed_fields,
+                  "url": a.url, "passage": FRAME_RATE_PASSAGE, "chars": text_units(FRAME_RATE_PASSAGE)}
+    poller = FootprintPoller(a.server_pid).start() if a.footprint_poll else None
+    wavs, durations = {}, {}
+    try:
+        for n in FRAME_RATE_TOKENS:
+            t = time.time()
+            wavs[n] = provider._post(FRAME_RATE_PASSAGE, n)
+            durations[n] = wav_seconds(wavs[n])
+            log(f"max_tokens {n}: {durations[n]:.3f}s audio, wall {time.time() - t:.1f}s")
+    finally:
+        provider.close()
+        if poller:
+            data["peak_footprint_bytes"] = poller.stop()
+    n1, n2 = FRAME_RATE_TOKENS
+    data.update(tokens=[n1, n2], durations_s=[durations[n1], durations[n2]],
+                footprint=footprint(a.server_pid))
+    if durations[n2] <= durations[n1]:
+        data["error"] = "the 200-token render is not longer than the 100-token one"
+        save(out, data)
+        print(data["error"])
+        raise SystemExit(1)
+    data["frame_rate_hz"] = frame_rate_from(n1, durations[n1], n2, durations[n2])
+    save(out, data)
+    log(f"frame_rate_hz = {data['frame_rate_hz']}")
+    if a.stt_while_loaded:
+        poller = FootprintPoller(a.server_pid).start() if a.footprint_poll else None
+        stt = SttClient(url=a.url, model=primary, transport=TRANSPORT)
+        try:
+            data["stt_while_loaded"] = {"model": primary, "transcript": stt.transcribe(wavs[n2])}
+        finally:
+            stt.close()
+            if poller:
+                data["peak_footprint_bytes_stt"] = poller.stop()
+            save(out, data)
+        unload(unloader, primary)
+    unload(unloader, a.model)
+    save(out, data)
+    print(json.dumps({k: v for k, v in data.items() if k != "passage"}, indent=1))
+
+
+def build_fresh_data(a, out: Path, models: list[str], primary: str, sampling: Sampling,
+                     fixed_fields: dict, frame_rate_hz: float, unloader: ModelUnloader) -> dict:
+    clips = Path(a.clips_dir).expanduser()
+    clips.mkdir(parents=True, exist_ok=True)
+    texts, source = script_texts(a.station_root)
+    sentences, segments = pick_units(texts)
+    # How common very short sentences are in production (R6), not just
+    # in the sample: every distinct sentence of the source.
+    lexicon = load_lexicon(HOME / ".emcee")
+    corpus = sorted({s for t in texts for s in _split_sentences(normalize_for_speech(t, lexicon))})
+    tiny = [s for s in corpus if len(comparable_words(s)) <= 2]
+    source["sentences_total"] = len(corpus)
+    source["sentences_le_2_comparable_words"] = {"count": len(tiny), "examples": tiny[:40]}
+    stt = SttClient(url=a.url, model=primary, transport=TRANSPORT)
+    vs, skipped_voices = voices(stt)
+    stt.close()
+    unload(unloader, primary)  # free it for rendering; the transcription pass reloads it
+    data = {"date": time.strftime("%Y-%m-%d"), "model": a.model, "sampling": sampling.as_dict(),
+            "fixed_fields": fixed_fields, "frame_rate_hz": frame_rate_hz, "stt_model": primary,
+            "stt_models": models, "url": a.url, "clips_dir": str(clips),
+            "text_source": source, "voices": vs, "skipped_voices": skipped_voices,
+            "plan": plan_units(sentences, segments, vs, a.voxtral), "units": [],
+            "render_complete": False}
+    save(out, data)
+    return data
+
+
+def stamp(data: dict, models: list[str], frame_rate_hz: float) -> None:
+    data["stt_models"] = list(dict.fromkeys(data.get("stt_models", []) + models))
+    data["interim_thresholds"] = INTERIM
+    data.setdefault("frame_rate_hz", frame_rate_hz)
+
+
+def ensure_runaways(data: dict, out: Path) -> None:
+    if "runaways" not in data:
+        clips = Path(data["clips_dir"])
+        clips.mkdir(parents=True, exist_ok=True)
+        data["runaways"] = known_runaways(clips)
+        save(out, data)
+
+
+def needs_server(data: dict | None, models: list[str]) -> bool:
+    if data is None or not data.get("render_complete"):
+        return True
+    return any(r.get("clip") and "transcript" not in r.get("stt", {}).get(m, {})
+               for m in models for r in data["units"] + data.get("runaways", []))
+
+
+def server_work(a, out: Path, data: dict | None, models: list[str], primary: str,
+                frame_rate_hz: float, sampling: Sampling, fixed_fields: dict,
+                unloader: ModelUnloader) -> dict:
+    if data is None:
+        data = build_fresh_data(a, out, models, primary, sampling, fixed_fields,
+                                frame_rate_hz, unloader)
+    stamp(data, models, frame_rate_hz)
+    if not data.get("render_complete"):
+        log(f"rendering {len(data['plan']) - len(data['units'])} of {len(data['plan'])} units")
+        poller = FootprintPoller(a.server_pid).start() if a.footprint_poll else None
+        try:
+            render_all(data, out, a.url, a.voxtral, a.server_pid, model=a.model,
+                       frame_rate_hz=frame_rate_hz, sampling=sampling, fixed_fields=fixed_fields)
+        finally:
+            if poller:
+                peak = poller.stop()
+                old = data.get("peak_footprint_bytes")
+                data["peak_footprint_bytes"] = max(x for x in (peak, old) if x is not None) \
+                    if (peak is not None or old is not None) else None
+                save(out, data)
+        unload(unloader, a.model)
+    ensure_runaways(data, out)
+    for model in models:
+        transcribe_pass(data, out, a.url, model, a.server_pid, unloader)
+    return data
+
+
+def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", required=True)
     ap.add_argument("--stt-model", required=True, action="append",
                     help="repeatable; the first is the primary")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--model", default=QWEN,
+                    help="the SERVER id of the TTS model to render with (a path for Higgs)")
+    ap.add_argument("--frame-rate", type=float, default=None,
+                    help=f"the model's codec frame rate in Hz (default {DEFAULT_FRAME_RATE_HZ}; "
+                         "with --reuse the data file's recorded rate, which this must match)")
+    ap.add_argument("--temperature", type=float, default=0.7)
+    ap.add_argument("--top-p", type=float, default=0.95)
+    ap.add_argument("--top-k", type=int, default=40)
+    ap.add_argument("--repetition-penalty", type=float, default=None,
+                    help="sent only when given (1.0 for Qwen)")
+    ap.add_argument("--measure-frame-rate", action="store_true",
+                    help="render one passage at max_tokens 100 and 200, store the frame rate, exit")
+    ap.add_argument("--footprint-poll", action="store_true",
+                    help="sample `footprint -p` every 0.5 s while rendering (needs --server-pid)")
+    ap.add_argument("--stt-while-loaded", action="store_true",
+                    help="with --measure-frame-rate: transcribe the 200-token clip with the "
+                         "primary --stt-model while the TTS model is still loaded")
     ap.add_argument("--voxtral", action="store_true")
     ap.add_argument("--server-pid", type=int, default=None)
     ap.add_argument("--station-root", default="/Volumes/media/lma-radio/delivered")
@@ -798,49 +1079,46 @@ def main() -> None:
                     help="with --reuse: re-score every saved transcript with the current matching")
     ap.add_argument("--max-s-per-char", type=float, default=None,
                     help="an adopted max_s_per_char (= cap_s_per_char) to re-check the guard at")
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
+    if a.footprint_poll and not a.server_pid:
+        ap.error("--footprint-poll needs --server-pid")
+    if a.stt_while_loaded and not a.measure_frame_rate:
+        ap.error("--stt-while-loaded needs --measure-frame-rate")
     out = Path(a.out)
     models = list(dict.fromkeys(a.stt_model))
     primary = models[0]
+    sampling = Sampling(a.temperature, a.top_p, a.top_k)
+    fixed_fields = ({"repetition_penalty": a.repetition_penalty}
+                    if a.repetition_penalty is not None else {})
+    data = None
     if a.reuse:
         data = json.loads(out.read_text())
         if a.clips_dir:
             data["clips_dir"] = str(Path(a.clips_dir).expanduser())
-    else:
-        if not a.clips_dir:
-            ap.error("--clips-dir is required unless --reuse")
-        clips = Path(a.clips_dir).expanduser()
-        clips.mkdir(parents=True, exist_ok=True)
-        texts, source = script_texts(a.station_root)
-        sentences, segments = pick_units(texts)
-        # How common very short sentences are in production (R6), not just
-        # in the sample: every distinct sentence of the source.
-        lexicon = load_lexicon(HOME / ".emcee")
-        corpus = sorted({s for t in texts for s in _split_sentences(normalize_for_speech(t, lexicon))})
-        tiny = [s for s in corpus if len(comparable_words(s)) <= 2]
-        source["sentences_total"] = len(corpus)
-        source["sentences_le_2_comparable_words"] = {"count": len(tiny), "examples": tiny[:40]}
-        stt = SttClient(url=a.url, model=primary)
-        vs, skipped_voices = voices(stt)
-        stt.close()
-        unload(a.url, primary)  # free it for rendering; the transcription pass reloads it
-        data = {"date": time.strftime("%Y-%m-%d"), "model": QWEN, "stt_model": primary,
-                "stt_models": models, "url": a.url, "clips_dir": str(clips),
-                "text_source": source, "voices": vs, "skipped_voices": skipped_voices,
-                "plan": plan_units(sentences, segments, vs, a.voxtral), "units": [],
-                "render_complete": False}
-        save(out, data)
-    data["stt_models"] = list(dict.fromkeys(data.get("stt_models", []) + models))
-    data["interim_thresholds"] = INTERIM
-    if not data.get("render_complete"):
-        log(f"rendering {len(data['plan']) - len(data['units'])} of {len(data['plan'])} units")
-        render_all(data, out, a.url, a.voxtral, a.server_pid)
-        unload(a.url, QWEN)
-    if "runaways" not in data:
-        data["runaways"] = known_runaways(Path(data["clips_dir"]))
-        save(out, data)
-    for model in models:
-        transcribe_pass(data, out, a.url, model, a.server_pid)
+    try:
+        frame_rate_hz = resolve_frame_rate(data or {}, a.frame_rate, reuse=a.reuse)
+    except ValueError as e:
+        ap.error(str(e))
+    if a.reuse and not data.get("render_complete"):
+        for key, now in (("model", a.model), ("sampling", sampling.as_dict()),
+                         ("fixed_fields", fixed_fields)):
+            if key in data and data[key] != now:
+                ap.error(f"--reuse would render more units with {key} {now!r}, but the data "
+                         f"file was rendered with {data[key]!r}")
+    if a.measure_frame_rate:
+        with server_session(a.url, a.model) as unloader:
+            measure_frame_rate_run(a, out, frame_rate_hz, sampling, fixed_fields, primary,
+                                   unloader)
+        return
+    if not a.reuse and not a.clips_dir:
+        ap.error("--clips-dir is required unless --reuse")
+    if data is not None:
+        stamp(data, models, frame_rate_hz)
+        ensure_runaways(data, out)
+    if needs_server(data, models):
+        with server_session(a.url, a.model) as unloader:
+            data = server_work(a, out, data, models, primary, frame_rate_hz, sampling,
+                               fixed_fields, unloader)
     if a.rescore:
         log(f"re-scored {rescore(data)} saved transcripts")
     finalize(data, primary)
@@ -850,7 +1128,7 @@ def main() -> None:
 
     data["flagged"] = classify(data["units"], indices(a.defects), indices(a.artefacts))
     data["recommendation"] = recommend(data["units"], data["runaways"], models,
-                                       a.max_s_per_char)
+                                       a.max_s_per_char, frame_rate_hz=frame_rate_hz)
     data["analysis"] = analyse(data["units"], data["runaways"], data["recommendation"], models)
     save(out, data)
     print(json.dumps({"flagged": data["flagged"], "recommendation": data["recommendation"]},
