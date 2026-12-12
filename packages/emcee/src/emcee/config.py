@@ -73,6 +73,26 @@ class HostedTTSConfig(_StrictModel):
     model: str | None = None
 
 
+class TTSSampling(_StrictModel):
+    """Sampling overrides for an mlx_audio model: [tts.mlx_audio.sampling."<model>"]
+    or a presenter's [tts_sampling]. Structural ranges only; model-specific
+    rules (e.g. top_k = 0 where declared) are checked at resolution."""
+    temperature: float | None = Field(default=None, gt=0, le=2)
+    top_p: float | None = Field(default=None, gt=0, le=1)
+    top_k: StrictInt | None = Field(default=None, ge=0)
+
+    @field_validator("temperature", "top_p", "top_k", mode="before")
+    @classmethod
+    def _no_bool(cls, v):
+        if isinstance(v, bool):
+            raise ValueError("must be a number, not a boolean")
+        return v
+
+    def values(self) -> dict:
+        return {k: v for k, v in (("temperature", self.temperature), ("top_p", self.top_p),
+                                  ("top_k", self.top_k)) if v is not None}
+
+
 class MlxAudioConfig(_StrictModel):
     """[tts.mlx_audio]: the local mlx-audio server. `model` has no default; it
     is required only when something resolves to mlx_audio (checked at
@@ -81,6 +101,29 @@ class MlxAudioConfig(_StrictModel):
     model: str | None = None
     timeout_s: float = 600                 # per chunk request
     stt_model: str | None = None           # speech-to-text model on the same server
+    paths: dict[str, str] = Field(default_factory=dict)   # model name -> local model dir
+    sampling: dict[str, TTSSampling] = Field(default_factory=dict)  # model name -> overrides
+    unload_after: bool = True              # unload the model from the server after a run
+
+    @field_validator("paths")
+    @classmethod
+    def _paths_absolute(cls, v):
+        for name, raw in v.items():
+            if not Path(raw).expanduser().is_absolute():
+                raise ValueError(f"paths[{name!r}] = {raw!r} must be an absolute path or "
+                                 "start with ~")
+        return v
+
+    @model_validator(mode="after")
+    def _known_models(self):
+        from emcee.tts.registry import MLX_MODELS   # lazy: emcee.tts imports emcee.config
+        known = ", ".join(sorted(MLX_MODELS))
+        for table, keys in (("paths", self.paths), ("sampling", self.sampling)):
+            for key in keys:
+                if key not in MLX_MODELS:
+                    raise ValueError(f"[tts.mlx_audio.{table}] has unknown model {key!r}; "
+                                     f"known models: {known}")
+        return self
 
 
 VerifyBackend = Literal["mlx_audio", "voxtral", "elevenlabs"]
@@ -344,6 +387,11 @@ backend = "claude_cli"
 # model = "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16"
 # timeout_s = 600            # seconds per chunk request
 # stt_model = "mlx-community/whisper-large-v3-turbo-asr-fp16"  # speech-to-text model on the same server
+# unload_after = true        # unload the model from the server after a run
+# [tts.mlx_audio.paths]      # model name -> absolute (or ~) local model directory
+# "higgs-audio-v3-4b-8bit" = "~/models/higgs-audio-v3-4b-8bit"
+# [tts.mlx_audio.sampling."higgs-audio-v3-4b-8bit"]   # temperature / top_p / top_k overrides
+# temperature = 0.6
 
 # Transcript verification: transcribe each newly synthesized clip on the
 # mlx-audio server and re-synthesize once on a gross mismatch; a second

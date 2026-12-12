@@ -600,3 +600,38 @@ def test_tts_chunking_helper():
     t = TTSConfig(chunk_chars=300, room_tone=False)
     assert t.chunking(enabled=True) == Chunking(ceiling=300, room_tone=False)
     assert t.chunking(enabled=False) is None
+
+
+_HIGGS = "higgs-audio-v3-4b-8bit"
+
+
+def test_config_paths_sampling_unload_after(tmp_path: Path):
+    cfg = _load(tmp_path, f'[tts.mlx_audio]\n[tts.mlx_audio.paths]\n"{_HIGGS}" = "~/m/h"\n'
+                          f'[tts.mlx_audio.sampling."{_HIGGS}"]\ntop_k = 0\n')
+    m = cfg.tts.mlx_audio
+    assert m.paths == {_HIGGS: "~/m/h"} and m.sampling[_HIGGS].values() == {"top_k": 0}
+    assert m.unload_after is True
+    assert _load(tmp_path, '[tts.mlx_audio]\nunload_after = false\n').tts.mlx_audio.unload_after is False
+
+
+def test_config_rejects_unknown_model_names_in_paths_and_sampling(tmp_path: Path):
+    with pytest.raises(ConfigError, match="nope.*known models"):
+        _load(tmp_path, '[tts.mlx_audio.paths]\nnope = "/m"\n')
+    with pytest.raises(ConfigError, match="nope.*known models"):
+        _load(tmp_path, '[tts.mlx_audio.sampling.nope]\ntop_k = 1\n')
+
+
+def test_config_paths_must_be_absolute(tmp_path: Path):
+    with pytest.raises(ConfigError, match="absolute path or start with ~"):
+        _load(tmp_path, f'[tts.mlx_audio.paths]\n"{_HIGGS}" = "models/h"\n')
+
+
+def test_config_sampling_rejects_repetition_penalty(tmp_path: Path):
+    with pytest.raises(ConfigError):
+        _load(tmp_path, f'[tts.mlx_audio.sampling."{_HIGGS}"]\nrepetition_penalty = 1.1\n')
+
+
+@pytest.mark.parametrize("table", ["temperature = true", "top_p = true", "top_k = true", "top_k = 1.5"])
+def test_config_sampling_rejects_bools_and_float_top_k(tmp_path: Path, table):
+    with pytest.raises(ConfigError):
+        _load(tmp_path, f'[tts.mlx_audio.sampling."{_HIGGS}"]\n{table}\n')

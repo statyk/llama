@@ -208,3 +208,55 @@ def test_save_revalidates_a_model_copy_built_presenter(tmp_path: Path):
     with pytest.raises(PresenterError, match="tts must be one of"):
         save_presenter(tmp_path, bad)
     assert not (tmp_path / "presenters" / "casey.toml").exists()
+
+
+# --- tts_sampling -------------------------------------------------------------
+
+def _write_presenter(tmp_path: Path, extra: str, head: str = 'tts = "mlx_audio"\ntts_model = "m/x"\n') -> None:
+    d = tmp_path / "presenters"
+    d.mkdir(exist_ok=True)
+    (d / "phil.toml").write_text(
+        'name = "Phil"\nsex = "male"\nvoice_clone = "/refs/phil.wav"\n'
+        'voice_clone_text = "Hello."\ncharacter = "warm"\n' + head + extra)
+
+
+def test_tts_sampling_round_trips_and_is_strict(tmp_path: Path):
+    _write_presenter(tmp_path, "\n[tts_sampling]\ntemperature = 0.6\n")
+    p = load_presenter(tmp_path, "phil")
+    assert p.tts_sampling.values() == {"temperature": 0.6}
+    save_presenter(tmp_path, p)
+    assert load_presenter(tmp_path, "phil") == p
+
+
+def test_repetition_penalty_in_tts_sampling_is_a_load_error(tmp_path: Path):
+    _write_presenter(tmp_path, "\n[tts_sampling]\nrepetition_penalty = 1.1\n")
+    with pytest.raises(PresenterError):
+        load_presenter(tmp_path, "phil")
+
+
+def test_tts_sampling_needs_mlx_pin(tmp_path: Path):
+    _write_presenter(tmp_path, "\n[tts_sampling]\ntemperature = 0.6\n", head='tts = "voxtral"\n')
+    with pytest.raises(PresenterError, match="tts_sampling is allowed only"):
+        load_presenter(tmp_path, "phil")
+
+
+@pytest.mark.parametrize("table", ["temperature = 0", "temperature = 2.5", "top_p = 0",
+                                   "top_p = 1.5", "top_k = -1", "top_k = 1.5",
+                                   "temperature = true", "top_p = true", "top_k = true"])
+def test_tts_sampling_structural_ranges(tmp_path: Path, table):
+    _write_presenter(tmp_path, f"\n[tts_sampling]\n{table}\n")
+    with pytest.raises(PresenterError):
+        load_presenter(tmp_path, "phil")
+
+
+def test_top_k_zero_loads_structurally(tmp_path: Path):
+    _write_presenter(tmp_path, "\n[tts_sampling]\ntop_k = 0\n")
+    assert load_presenter(tmp_path, "phil").tts_sampling.values() == {"top_k": 0}
+
+
+def test_save_drops_empty_tts_sampling(tmp_path: Path):
+    from emcee.config import TTSSampling
+    p = clone(tts="mlx_audio", tts_model="m/x", voice_clone_text="Hi.", tts_sampling=TTSSampling())
+    text = save_presenter(tmp_path, p).read_text()
+    assert "tts_sampling" not in text
+    assert load_presenter(tmp_path, "casey").tts_sampling is None

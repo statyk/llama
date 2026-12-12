@@ -4,7 +4,7 @@ from pathlib import Path
 import tomli_w
 from pydantic import ValidationError, model_validator
 
-from emcee.config import _StrictModel
+from emcee.config import TTSSampling, _StrictModel
 from emcee.errors import EmceeError
 from emcee.workspace import atomic_write_text
 
@@ -33,6 +33,7 @@ class Presenter(_StrictModel):
     tts: str | None = None             # backend pin; None = [tts] backend (never mlx_audio)
     tts_model: str | None = None       # mlx_audio only; None = [tts.mlx_audio] model
     voice_clone_text: str | None = None  # transcript of voice_clone (mlx_audio requires it)
+    tts_sampling: TTSSampling | None = None  # mlx_audio only; per-presenter sampling overrides
 
     @model_validator(mode="after")
     def _validate(self):
@@ -47,6 +48,8 @@ class Presenter(_StrictModel):
                                  "[tts.mlx_audio] model")
             if self.tts != "mlx_audio":
                 raise ValueError('tts_model is allowed only with tts = "mlx_audio"')
+        if self.tts_sampling is not None and self.tts != "mlx_audio":
+            raise ValueError('tts_sampling is allowed only with tts = "mlx_audio"')
         if self.tts == "elevenlabs" and self.voice_clone:
             raise ValueError('voice_clone cannot be voiced with tts = "elevenlabs" '
                              "(cloning needs voxtral or mlx_audio)")
@@ -74,8 +77,10 @@ def save_presenter(root: Path, presenter: Presenter) -> Path:
         raise PresenterError(f"invalid presenter {presenter.id!r}: {exc}") from exc
     path = root / "presenters" / f"{presenter.id}.toml"
     # TOML has no null: drop None fields; id is the filename, not file content.
-    atomic_write_text(path, tomli_w.dumps(
-        presenter.model_dump(mode="json", exclude_none=True, exclude={"id"})))
+    data = presenter.model_dump(mode="json", exclude_none=True, exclude={"id"})
+    if not data.get("tts_sampling"):
+        data.pop("tts_sampling", None)   # an empty table means "no overrides"
+    atomic_write_text(path, tomli_w.dumps(data))
     return path
 
 
