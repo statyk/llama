@@ -98,7 +98,14 @@ Today `tts/calibration.py` holds `CALIBRATED_MODELS: dict[model_id, ModelCalibra
   - Qwen 1.7B bf16: `temperature 0.7, top_p 0.95, top_k 40, repetition_penalty 1.0` (what every
     existing Qwen clip was rendered with on 0.5.8).
   - Higgs 8-bit: `temperature 0.7, top_p 0.95, top_k 40` (what the bake-off used and the operator
-    approved).
+    approved). **Provisional:** these are the server's fallback, not Higgs's reference settings
+    (temperature 1.0, no top-k/top-p limit), and they are untested against them. Expect them to change
+    after post-ship listening tests. Changing them is a one-line registry edit; Higgs sampling is always
+    in its fingerprint, so a change re-renders correctly.
+  - **"No limit" must be expressible** so the reference settings can be tried: the registry declares
+    per model how each setting turns off (Higgs: `top_p = 1.0`, `top_k = 0`; mlx-audio 0.6.10 treats
+    `top_k <= 0` as no limit). The range checks in section 2 allow those values for models that declare
+    them.
 
 Structure (one dataclass, or calibration plus a sibling table) is the builder's call.
 
@@ -233,7 +240,11 @@ Rules:
   working folder `~/tts-bakeoff/round2/models/higgs-v3-4b-8bit` is the reference to compare against
   (tensor list and dtypes, and a render check).
 - **Calibration:** generalise `scripts/mlx_audio_calibrate.py` to take the model and sampling, and
-  calibrate Higgs 8-bit at its built-in defaults (0.7 / 0.95 / 40) on the production server. Measure the
+  calibrate Higgs 8-bit on the production server at **both** its provisional defaults (0.7 / 0.95 / 40)
+  **and** its reference settings (temperature 1.0, no top-k/top-p limit). Ship constants that hold for
+  both (the looser of the two), so moving the default within that range after the listening tests needs
+  no recalibration. A setting outside that range (e.g. temperature above 1.0) is not blocked, but the
+  runbook says to re-run the calibration check first. Measure the
   frame rate (Higgs uses a delay pattern over 8 codebooks; the guard's tokens-to-seconds conversion must
   be right for it). Record evidence in
   `docs/superpowers/2026-12-NN-higgs-calibration.md` as the Qwen calibrations were. **Re-check
