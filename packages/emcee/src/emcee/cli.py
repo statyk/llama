@@ -2014,6 +2014,14 @@ def _pin_label(p: Presenter) -> str:
     return f"tts={p.tts}" + (f" tts_model={p.tts_model}" if p.tts_model else "")
 
 
+def _sampling_label(p: Presenter) -> str:
+    """`temperature=0.6 top_k=0`: the presenter's set sampling keys, in that
+    order; empty when it has none."""
+    if p.tts_sampling is None:
+        return ""
+    return " ".join(f"{k}={v}" for k, v in p.tts_sampling.values().items())
+
+
 def _read_character_file(path: Path) -> str:
     """The --character-file read shared by `presenter add` and `edit`."""
     try:
@@ -2104,6 +2112,12 @@ def presenter_edit(
     clear_tts_model: bool = typer.Option(False, "--clear-tts-model"),
     clear_bed: bool = typer.Option(False, "--clear-bed"),
     clear_voice_clone_text: bool = typer.Option(False, "--clear-voice-clone-text"),
+    temperature: float = typer.Option(None, "--temperature", help="mlx_audio sampling temperature"),
+    top_p: float = typer.Option(None, "--top-p", help="mlx_audio sampling top_p"),
+    top_k: int = typer.Option(None, "--top-k", help="mlx_audio sampling top_k"),
+    clear_temperature: bool = typer.Option(False, "--clear-temperature"),
+    clear_top_p: bool = typer.Option(False, "--clear-top-p"),
+    clear_top_k: bool = typer.Option(False, "--clear-top-k"),
     transcribe: bool = typer.Option(
         False, "--transcribe",
         help="Draft voice_clone_text by transcribing the (resulting) clip on the mlx-audio "
@@ -2122,7 +2136,10 @@ def presenter_edit(
             (tts_model, clear_tts_model, "--tts-model", "--clear-tts-model"),
             (bed, clear_bed, "--bed", "--clear-bed"),
             (voice_clone_text, clear_voice_clone_text, "--voice-clone-text",
-             "--clear-voice-clone-text")):
+             "--clear-voice-clone-text"),
+            (temperature, clear_temperature, "--temperature", "--clear-temperature"),
+            (top_p, clear_top_p, "--top-p", "--clear-top-p"),
+            (top_k, clear_top_k, "--top-k", "--clear-top-k")):
         if value is not None and clear:
             _usage(f"{set_flag} and {clear_flag} are mutually exclusive")
     if voice is not None and voice_clone is not None:
@@ -2165,6 +2182,19 @@ def presenter_edit(
         changes["tts_model"] = tts_model
     if clear_tts_model:
         changes["tts_model"] = None
+    sampling = dict(old.tts_sampling.values()) if old.tts_sampling is not None else {}
+    sampling_edited = False
+    for key, value, clear in (("temperature", temperature, clear_temperature),
+                              ("top_p", top_p, clear_top_p),
+                              ("top_k", top_k, clear_top_k)):
+        if value is not None:
+            sampling[key] = value
+            sampling_edited = True
+        if clear:
+            sampling.pop(key, None)
+            sampling_edited = True
+    if sampling_edited:
+        changes["tts_sampling"] = sampling or None
     if not changes and not transcribe:
         _usage("nothing to edit: give at least one field option")
 
@@ -2181,6 +2211,11 @@ def presenter_edit(
         changes["voice_clone_text"] = _draft_transcript(config, clip)
     new = merged()
     typer.echo(f"saved: {save_presenter(config.root, new)}")
+    if old.tts_sampling is not None and old.tts_sampling.values() \
+            and new.tts_model != old.tts_model:
+        typer.echo(f"warning: {id}'s [tts_sampling] was tuned for "
+                   f"{old.tts_model or '[tts.mlx_audio] model'}; it may need "
+                   "--clear-temperature/--clear-top-p/--clear-top-k", err=True)
 
 
 @presenter_app.command("list")
@@ -2197,7 +2232,8 @@ def presenter_list():
         else:
             v = p.voice or f"clone:{p.voice_clone}"
             pin = f"  {_pin_label(p)}" if p.tts else ""
-            typer.echo(f"{pid:16.16s} {p.name:20.20s} {p.sex:8.8s} {v}{pin}")
+            samp = f"  sampling: {_sampling_label(p)}" if _sampling_label(p) else ""
+            typer.echo(f"{pid:16.16s} {p.name:20.20s} {p.sex:8.8s} {v}{pin}{samp}")
 
 
 @presenter_app.command("show")
@@ -2207,7 +2243,8 @@ def presenter_show(id: str = typer.Argument(...)):
     p = load_presenter(root, id)     # PresenterError -> main_cli boundary
     v = p.voice or f"clone:{p.voice_clone}"
     typer.echo(f"{p.name}  ({p.sex})  voice={v}" + (f"  bed={p.bed}" if p.bed else "")
-               + (f"  {_pin_label(p)}" if p.tts else ""))
+               + (f"  {_pin_label(p)}" if p.tts else "")
+               + (f"  sampling: {_sampling_label(p)}" if _sampling_label(p) else ""))
     typer.echo("character:")
     typer.echo(p.character)
     if p.tts and p.voice_clone_text:

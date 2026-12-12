@@ -62,6 +62,83 @@ def _stt(monkeypatch, server: MlxServer) -> None:
                             url, timeout_s=timeout_s, transport=server.transport()))
 
 
+# --- sampling -------------------------------------------------------------------
+
+
+def test_edit_sets_and_clears_sampling(tmp_path, monkeypatch):
+    home = _home(tmp_path, monkeypatch)
+    _clone(home, tmp_path, tts="mlx_audio")
+    assert _edit("--temperature", "0.6", "--top-k", "0").exit_code == 0
+    assert _edit("--top-p", "0.9").exit_code == 0
+    s = load_presenter(home, "phil").tts_sampling
+    assert (s.temperature, s.top_p, s.top_k) == (0.6, 0.9, 0)
+    assert _edit("--clear-temperature", "--clear-top-p").exit_code == 0
+    s = load_presenter(home, "phil").tts_sampling
+    assert (s.temperature, s.top_p, s.top_k) == (None, None, 0)
+    assert _edit("--clear-top-k").exit_code == 0
+    assert load_presenter(home, "phil").tts_sampling is None
+    assert "tts_sampling" not in _file(home).read_text()
+
+
+@pytest.mark.parametrize("args", [
+    ("--temperature", "0.6", "--clear-temperature"),
+    ("--top-p", "0.9", "--clear-top-p"),
+    ("--top-k", "1", "--clear-top-k"),
+])
+def test_edit_set_and_clear_same_key_is_usage_error(tmp_path, monkeypatch, args):
+    home = _home(tmp_path, monkeypatch)
+    _clone(home, tmp_path, tts="mlx_audio")
+    before = _file(home).read_text()
+    r = _edit(*args)
+    assert r.exit_code == 2
+    assert "mutually exclusive" in r.output
+    assert _file(home).read_text() == before
+
+
+def test_edit_sampling_on_non_mlx_presenter_refused(tmp_path, monkeypatch):
+    home = _home(tmp_path, monkeypatch)
+    _save(home)
+    before = _file(home).read_text()
+    r = _edit("--temperature", "0.6")
+    assert r.exit_code == 1
+    assert "tts_sampling" in r.output
+    assert _file(home).read_text() == before
+
+
+def test_tts_model_change_with_sampling_warns_and_applies(tmp_path, monkeypatch):
+    home = _home(tmp_path, monkeypatch)
+    _clone(home, tmp_path, tts="mlx_audio", tts_model="m/old", tts_sampling={"temperature": 0.6})
+    r = _edit("--tts-model", "m/new")
+    assert r.exit_code == 0, r.output
+    assert ("warning: phil's [tts_sampling] was tuned for m/old; it may need "
+            "--clear-temperature/--clear-top-p/--clear-top-k") in r.output
+    assert load_presenter(home, "phil").tts_model == "m/new"
+
+
+def test_tts_model_change_from_the_config_model_names_it_generically(tmp_path, monkeypatch):
+    home = _home(tmp_path, monkeypatch)
+    _clone(home, tmp_path, tts="mlx_audio", tts_sampling={"top_k": 0})
+    r = _edit("--tts-model", "m/new")
+    assert r.exit_code == 0, r.output
+    assert "was tuned for [tts.mlx_audio] model;" in r.output
+
+
+def test_tts_model_change_without_sampling_no_warning(tmp_path, monkeypatch):
+    home = _home(tmp_path, monkeypatch)
+    _clone(home, tmp_path, tts="mlx_audio", tts_model="m/old")
+    r = _edit("--tts-model", "m/new")
+    assert r.exit_code == 0, r.output
+    assert "warning" not in r.output
+
+
+def test_unchanged_tts_model_with_sampling_no_warning(tmp_path, monkeypatch):
+    home = _home(tmp_path, monkeypatch)
+    _clone(home, tmp_path, tts="mlx_audio", tts_model="m/old", tts_sampling={"temperature": 0.6})
+    r = _edit("--top-k", "0")
+    assert r.exit_code == 0, r.output
+    assert "warning" not in r.output
+
+
 # --- plain fields ---------------------------------------------------------------
 
 

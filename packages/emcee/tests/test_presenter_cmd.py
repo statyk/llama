@@ -308,3 +308,21 @@ def test_presenter_list_and_show_display_the_pin_only_when_pinned(tmp_path: Path
     assert "transcript:\nIt's the chemistry." in shown
     roy = runner.invoke(app, ["presenter", "show", "roy"]).output
     assert roy == "Roy  (male)  voice=roy-preset\ncharacter:\nx\n"
+
+
+def test_show_and_list_print_sampling(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("EMCEE_ROOT", str(tmp_path))
+    clip = tmp_path / "c.wav"
+    clip.write_bytes(wav_bytes(1.0))
+    r = runner.invoke(app, ["presenter", "add", "casey", "--name", "Casey", "--sex", "male",
+                            "--voice-clone", str(clip), "--voice-clone-text", "Hi.",
+                            "--character", "x", "--tts", "mlx_audio"])
+    assert r.exit_code == 0, r.output
+    plain = runner.invoke(app, ["presenter", "show", "casey"])
+    assert "sampling:" not in plain.output
+    assert "sampling:" not in runner.invoke(app, ["presenter", "list"]).output
+    r = runner.invoke(app, ["presenter", "edit", "casey", "--top-k", "0", "--temperature", "0.6"])
+    assert r.exit_code == 0, r.output
+    for cmd in (["show", "casey"], ["list"]):
+        out = runner.invoke(app, ["presenter", *cmd]).output
+        assert "  sampling: temperature=0.6 top_k=0" in out
