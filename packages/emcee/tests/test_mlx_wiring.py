@@ -20,6 +20,7 @@ from emcee.tts import speech_provider_for
 from emcee.tts.elevenlabs import ElevenLabsProvider
 from emcee.tts.mlx_audio import PREFLIGHT_TEXT, MlxAudioProvider
 from emcee.tts.provider import SpeechError
+from emcee.tts.registry import HIGGS_AUDIO_V3_4B_8BIT, QWEN3_TTS_1_7B_BASE
 from emcee.tts.resolve import resolve_tts
 from emcee.tts.voxtral import VoxtralProvider
 
@@ -150,6 +151,31 @@ def test_factory_wires_resolution_into_provider(tmp_path, monkeypatch):
     assert (body["temperature"], body["top_p"], body["top_k"]) == (
         res.sampling.temperature, res.sampling.top_p, res.sampling.top_k)
     assert p.sampling == res.sampling.as_dict()
+
+
+@pytest.mark.parametrize("model, paths, expect_penalty", [
+    (QWEN3_TTS_1_7B_BASE, {}, True),
+    (HIGGS_AUDIO_V3_4B_8BIT, {HIGGS_AUDIO_V3_4B_8BIT: "/abs/higgs"}, False),
+])
+def test_factory_sends_the_registry_fixed_fields(tmp_path, monkeypatch, model, paths,
+                                                 expect_penalty):
+    """The real registry entries through the factory: Qwen's repetition_penalty
+    = 1.0 reaches the wire, Higgs sends none."""
+    clip = tmp_path / "c.wav"
+    clip.write_bytes(wav_bytes(1.0))
+    cfg = EmceeConfig.model_validate({"tts": {"mlx_audio": {"model": model, "paths": paths}}})
+    phil = Presenter(id="phil", name="P", sex="male", voice_clone=str(clip),
+                     voice_clone_text=PHIL_TEXT, tts="mlx_audio", character="x")
+    server = MlxServer()
+    install_mlx(monkeypatch, server)
+    p = speech_provider_for(cfg, resolve_tts(cfg, phil), voice=None, clone_ref=str(clip),
+                            clone_text=PHIL_TEXT)
+    p.preflight()
+    body = server.speech_bodies[0]
+    if expect_penalty:
+        assert body["repetition_penalty"] == 1.0
+    else:
+        assert "repetition_penalty" not in body
 
 
 @pytest.mark.parametrize("voice, clone, text, match", [
