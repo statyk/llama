@@ -30,6 +30,7 @@ class ElevenLabsProvider:
     ):
         self.voice = voice
         self.model = model or DEFAULT_MODEL
+        self.sampling = None
         # Env wins over the config key, matching SETLISTFM_API_KEY handling.
         self.api_key = os.environ.get("ELEVENLABS_API_KEY") or api_key
         if not self.api_key:

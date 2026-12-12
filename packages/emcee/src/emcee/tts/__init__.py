@@ -40,6 +40,8 @@ def _mlx_provider(config: EmceeConfig, resolution: TTSResolution, *, voice: str 
     return MlxAudioProvider(url=mlx.url, model=resolution.model, clone_ref=clone_ref,
                             clone_text=clone_text,
                             calibration=MLX_MODELS[resolution.model].calibration,
+                            sampling=resolution.sampling, server_id=resolution.server_id,
+                            fixed_fields=MLX_MODELS[resolution.model].fixed_fields,
                             timeout_s=mlx.timeout_s)
 
 

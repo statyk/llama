@@ -42,6 +42,8 @@ class QualitySpeech:
         self.verifier = verifier
         self.voice = inner.voice
         self.model = inner.model
+        self.sampling = getattr(inner, "sampling", None)
+        self.server_id = getattr(inner, "server_id", None)
 
     def synthesize(self, text: str, fmt: str = "mp3", *,
                    previous_text: str | None = None,

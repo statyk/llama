@@ -19,7 +19,7 @@ from emcee.tts.quality import QualitySpeech
 from emcee.tts.resolve import resolve_tts
 
 from tests.helpers import build_package, voicing_for
-from tests.mlx_helpers import (TEST_CAL, TEST_MODEL, calibrate_test_model, plausible_seconds,
+from tests.mlx_helpers import (TEST_CAL, TEST_MODEL, TEST_SAMPLING, calibrate_test_model, plausible_seconds,
                                wav_bytes)
 
 WAV = wav_bytes(1.0)
@@ -123,6 +123,18 @@ def test_preflight_and_close_are_delegated_and_the_inner_identity_kept():
     assert (q.voice, q.model) == ("inner-voice", "inner-model")
 
 
+def test_quality_forwards_sampling_and_server_id(tmp_path):
+    clip = tmp_path / "c.wav"
+    clip.write_bytes(WAV)
+    inner = MlxAudioProvider(url="http://127.0.0.1:8000", model=TEST_MODEL, clone_ref=str(clip),
+                             clone_text="Hi there.", calibration=TEST_CAL,
+                             sampling=TEST_SAMPLING, server_id="/abs/m")
+    q = layer(inner)
+    assert q.sampling == TEST_SAMPLING.as_dict()
+    assert q.server_id == "/abs/m"
+    assert (layer(Scripted()).sampling, layer(Scripted()).server_id) == (None, None)
+
+
 def _assert_nothing_written_for(pkg_dir, stem):
     """A failed segment leaves no clip and no render-cache sidecar entry, so
     a later reorder of write-vs-raise in `_synthesize_dj_audio` fails here."""
@@ -175,7 +187,7 @@ def test_a_runaway_then_a_good_take_through_the_real_provider(tmp_path):
         return httpx.Response(200, content=wav_bytes(next(takes)))
 
     inner = MlxAudioProvider(url="http://127.0.0.1:8000", model=TEST_MODEL, clone_ref=str(clip),
-                             clone_text="Hi there.", calibration=TEST_CAL,
+                             clone_text="Hi there.", calibration=TEST_CAL, sampling=TEST_SAMPLING,
                              transport=httpx.MockTransport(handler))
     assert layer(inner).synthesize(TEXT, "wav")
     assert len(calls) == 2

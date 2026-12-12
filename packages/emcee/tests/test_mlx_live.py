@@ -34,7 +34,9 @@ REF_TEXT = Path(os.environ.get("EMCEE_MLX_REF_TEXT", "~/tts-bakeoff/refs/phil_ex
 def test_live_preflight_synthesis_and_verification():
     inner = MlxAudioProvider(url=URL, model=QWEN3_TTS_1_7B_BASE, clone_ref=str(REF),
                              clone_text=REF_TEXT.read_text(),
-                             calibration=MLX_MODELS[QWEN3_TTS_1_7B_BASE].calibration)
+                             calibration=MLX_MODELS[QWEN3_TTS_1_7B_BASE].calibration,
+                             sampling=MLX_MODELS[QWEN3_TTS_1_7B_BASE].default_sampling,
+                             fixed_fields=MLX_MODELS[QWEN3_TTS_1_7B_BASE].fixed_fields)
     speech = QualitySpeech(inner, backend="mlx_audio",
                            verifier=Verifier(SttClient(url=URL, model=STT_MODEL)))
     try:

@@ -1,5 +1,7 @@
 """Local TTS through mlx-audio's OpenAI-style server (`python -m
-mlx_audio.server`, mlx-audio 0.5.8). See spec section 2 and the probe
+mlx_audio.server`, mlx-audio (0.6.10 in production)). Every request carries
+explicit sampling (temperature/top_p/top_k) plus any per-model fixed fields,
+so the server's own defaults never decide the output. See spec section 2 and the probe
 evidence in docs/superpowers/2026-10-12-mlx-audio-probe.md.
 
 One HTTP dialect, model-agnostic: the model is a request field. Clone-only
@@ -13,13 +15,14 @@ import io
 import struct
 import time
 import wave
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 import httpx
 
 from emcee.tts.calibration import ModelCalibration, guard_problem, max_tokens_for
 from emcee.tts.provider import SpeechDefect, SpeechError
+from emcee.tts.registry import Sampling
 
 SPEECH_PATH = "/v1/audio/speech"
 SAMPLE_RATE = 24000          # only 24 kHz mlx models are supported (Qwen3-TTS is)
@@ -46,11 +49,14 @@ def wav_to_mp3(wav: bytes) -> bytes:
 class MlxAudioProvider:
     """`.voice` = "clone:" + sha256(clip bytes + b"\\0" + transcript)[:16]
     (Voxtral's pattern, plus the transcript: a corrected transcript
-    invalidates cached clips); `.model` = the resolved model id. Both feed
+    invalidates cached clips); `.model` = the stable model name (`.server_id`, what the server is
+    asked for, may be a path). Both feed
     the render-cache key."""
 
     def __init__(self, *, url: str, model: str, clone_ref: str, clone_text: str | None,
-                 calibration: ModelCalibration, timeout_s: float = 600.0,
+                 calibration: ModelCalibration, sampling: Sampling,
+                 server_id: str | None = None, fixed_fields: Mapping | None = None,
+                 timeout_s: float = 600.0,
                  transport: httpx.BaseTransport | None = None,
                  retry_delay_s: float = CONNECT_RETRY_DELAY_S,
                  sleep: Callable[[float], None] = time.sleep):
@@ -67,6 +73,9 @@ class MlxAudioProvider:
             raise SpeechError(f"voice_clone reference is empty: {path}")
         self.url = url.rstrip("/")
         self.model = model
+        self.server_id = server_id or model
+        self.sampling = sampling.as_dict()
+        self._fixed_fields = dict(fixed_fields or {})
         self.voice = "clone:" + hashlib.sha256(
             ref_bytes + b"\0" + transcript.encode()).hexdigest()[:16]
         self._ref_audio = str(path)
@@ -109,9 +118,9 @@ class MlxAudioProvider:
         self._client.close()
 
     def _post(self, text: str, max_tokens: int) -> bytes:
-        body = {"model": self.model, "input": text, "response_format": "wav",
+        body = {"model": self.server_id, "input": text, "response_format": "wav",
                 "max_tokens": max_tokens, "ref_audio": self._ref_audio,
-                "ref_text": self._ref_text}
+                "ref_text": self._ref_text, **self.sampling, **self._fixed_fields}
         for attempt in (1, 2):
             try:
                 resp = self._client.post(self.url + SPEECH_PATH, json=body)

@@ -130,6 +130,28 @@ def test_factory_builds_the_mlx_provider_from_the_resolution(tmp_path, monkeypat
     assert p._client.timeout.read == 42
 
 
+def test_factory_wires_resolution_into_provider(tmp_path, monkeypatch):
+    calibrate_test_model(monkeypatch)
+    clip = tmp_path / "c.wav"
+    clip.write_bytes(wav_bytes(1.0))
+    server_path = str(tmp_path / "models" / "m")
+    cfg = EmceeConfig.model_validate({"tts": {"mlx_audio": {
+        "model": TEST_MODEL, "paths": {TEST_MODEL: server_path}}}})
+    phil = Presenter(id="phil", name="P", sex="male", voice_clone=str(clip),
+                     voice_clone_text=PHIL_TEXT, tts="mlx_audio", character="x")
+    server = MlxServer()
+    install_mlx(monkeypatch, server)
+    res = resolve_tts(cfg, phil)
+    p = speech_provider_for(cfg, res, voice=None, clone_ref=str(clip), clone_text=PHIL_TEXT)
+    p.synthesize("The tapes have always called the room the Rotterdam Civic Hall.", "wav")
+    body = server.speech_bodies[0]
+    assert body["model"] == server_path
+    assert p.model == TEST_MODEL
+    assert (body["temperature"], body["top_p"], body["top_k"]) == (
+        res.sampling.temperature, res.sampling.top_p, res.sampling.top_k)
+    assert p.sampling == res.sampling.as_dict()
+
+
 @pytest.mark.parametrize("voice, clone, text, match", [
     ("house-preset", True, "Hi there.", r"mlx_audio is clone-only: \[tts\] voice is a preset"),
     (None, False, "Hi there.", r"mlx_audio needs a reference clip: set \[tts\] voice_clone"),

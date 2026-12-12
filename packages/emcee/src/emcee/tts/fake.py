@@ -39,6 +39,7 @@ class FakeSpeechProvider:
                  preflight_fail: bool = False):
         self.voice = "fake-voice"
         self.model = "fake-model"
+        self.sampling = None
         self.fail = fail
         self.block = block
         self.preflight_fail = preflight_fail

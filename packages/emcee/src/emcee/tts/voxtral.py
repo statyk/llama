@@ -67,6 +67,7 @@ class VoxtralProvider:
             raise SpeechError("Voxtral needs a preset voice or a clone reference: "
                               "set [tts] voice or [tts] voice_clone")
         self.model = model or DEFAULT_MODEL
+        self.sampling = None
         # Env wins over the config key, matching ELEVENLABS_API_KEY handling.
         self.api_key = os.environ.get("MISTRAL_API_KEY") or api_key
         if not self.api_key:

@@ -59,6 +59,7 @@ from emcee.tts.calibration import (ModelCalibration, cap_seconds, guard_problem,
                                    text_units)
 from emcee.tts.mlx_audio import MlxAudioProvider
 from emcee.tts.provider import SpeechError
+from emcee.tts.registry import MLX_MODELS
 from emcee.tts.verify import SttClient, comparable_words, match_words, transcript_problem
 from emcee.tts.voxtral import VoxtralProvider
 
@@ -257,7 +258,9 @@ def render_all(data: dict, out: Path, url: str, use_voxtral: bool, server_pid: i
             else:
                 v = next(v for v in data["voices"] if v["name"] == name)
                 providers[name] = MlxAudioProvider(url=url, model=QWEN, clone_ref=v["clip"],
-                                                   clone_text=v["text"], calibration=MEASURE_CAL)
+                                                   clone_text=v["text"], calibration=MEASURE_CAL,
+                                                   sampling=MLX_MODELS[QWEN].default_sampling,
+                                                   fixed_fields=MLX_MODELS[QWEN].fixed_fields)
         return providers[name]
 
     for item in plan[len(units):]:

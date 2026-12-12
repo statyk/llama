@@ -10,8 +10,9 @@ from emcee.tts.calibration import cap_seconds, guard_problem, max_tokens_for, te
 from emcee.tts.mlx_audio import (CONNECT_RETRY_DELAY_S, PREFLIGHT_MAX_TOKENS, PREFLIGHT_TEXT,
                                  MlxAudioProvider)
 from emcee.tts.provider import SpeechDefect, SpeechError, SpeechProvider
+from emcee.tts.registry import HIGGS_AUDIO_V3_4B_8BIT, MLX_MODELS, QWEN3_TTS_1_7B_BASE, Sampling
 
-from tests.mlx_helpers import TEST_CAL, TEST_MODEL, MlxServer, plausible_seconds, wav_bytes
+from tests.mlx_helpers import TEST_CAL, TEST_MODEL, TEST_SAMPLING, MlxServer, plausible_seconds, wav_bytes
 
 SENTENCE = "The tapes have always called the room the Rotterdam Civic Hall."
 TRANSCRIPT = "It's the chemistry, basically."
@@ -26,7 +27,7 @@ def clip(tmp_path):
 
 def make(handler, clip, *, text=TRANSCRIPT, sleeps=None, url="http://127.0.0.1:8000"):
     return MlxAudioProvider(url=url, model=TEST_MODEL, clone_ref=str(clip), clone_text=text,
-                            calibration=TEST_CAL, transport=httpx.MockTransport(handler),
+                            calibration=TEST_CAL, sampling=TEST_SAMPLING, transport=httpx.MockTransport(handler),
                             sleep=(sleeps if sleeps is not None else []).append)
 
 
@@ -103,7 +104,8 @@ def test_request_body_and_url(clip):
     assert json.loads(calls[0].content) == {
         "model": TEST_MODEL, "input": SENTENCE, "response_format": "wav",
         "max_tokens": max_tokens_for(TEST_CAL, SENTENCE),
-        "ref_audio": str(clip.resolve()), "ref_text": TRANSCRIPT}
+        "ref_audio": str(clip.resolve()), "ref_text": TRANSCRIPT,
+        **TEST_SAMPLING.as_dict()}
 
 
 def test_ref_audio_is_sent_as_an_absolute_path(tmp_path, monkeypatch):
@@ -113,7 +115,7 @@ def test_ref_audio_is_sent_as_an_absolute_path(tmp_path, monkeypatch):
     server = MlxServer()
     p = MlxAudioProvider(url="http://127.0.0.1:8000", model=TEST_MODEL,
                          clone_ref="samples/phil_ex.wav", clone_text=TRANSCRIPT,
-                         calibration=TEST_CAL, transport=server.transport())
+                         calibration=TEST_CAL, sampling=TEST_SAMPLING, transport=server.transport())
     p.synthesize(SENTENCE, fmt="wav")
     assert server.speech_bodies[0]["ref_audio"] == str((tmp_path / "samples" / "phil_ex.wav").resolve())
 
@@ -126,7 +128,7 @@ def test_tilde_ref_audio_is_sent_expanded_and_absolute(tmp_path, monkeypatch):
     server = MlxServer()
     p = MlxAudioProvider(url="http://127.0.0.1:8000", model=TEST_MODEL,
                          clone_ref="~/samples/phil_ex.wav", clone_text=TRANSCRIPT,
-                         calibration=TEST_CAL, transport=server.transport())
+                         calibration=TEST_CAL, sampling=TEST_SAMPLING, transport=server.transport())
     p.synthesize(SENTENCE, fmt="wav")
     sent = server.speech_bodies[0]["ref_audio"]
     assert sent == str((home / "samples" / "phil_ex.wav").resolve())
@@ -137,7 +139,58 @@ def test_context_arguments_are_accepted_and_not_sent(clip):
     server = MlxServer()
     make(server, clip).synthesize(SENTENCE, fmt="wav", previous_text="a", next_text="b")
     assert set(server.speech_bodies[0]) == {"model", "input", "response_format", "max_tokens",
-                                            "ref_audio", "ref_text"}
+                                            "ref_audio", "ref_text", "temperature", "top_p", "top_k"}
+
+
+def _provider_for(model, clip, server, **kw):
+    return MlxAudioProvider(url="http://127.0.0.1:8000", model=model, clone_ref=str(clip),
+                            clone_text=TRANSCRIPT, calibration=TEST_CAL,
+                            transport=server.transport(), **kw)
+
+
+def test_body_carries_resolved_sampling_and_qwen_fixed_field(clip):
+    server = MlxServer()
+    p = _provider_for(QWEN3_TTS_1_7B_BASE, clip, server, sampling=Sampling(0.6, 0.9, 30),
+                      fixed_fields=MLX_MODELS[QWEN3_TTS_1_7B_BASE].fixed_fields)
+    p.synthesize(SENTENCE, fmt="wav")
+    p.preflight()
+    assert len(server.speech_bodies) == 2
+    for body in server.speech_bodies:
+        assert (body["temperature"], body["top_p"], body["top_k"]) == (0.6, 0.9, 30)
+        assert body["repetition_penalty"] == 1.0
+        assert body["model"] == QWEN3_TTS_1_7B_BASE
+
+
+def test_higgs_body_has_no_repetition_penalty_and_uses_server_id(clip):
+    server = MlxServer()
+    p = _provider_for(HIGGS_AUDIO_V3_4B_8BIT, clip, server, sampling=Sampling(1.0, 1.0, 0),
+                      server_id="/abs/h",
+                      fixed_fields=MLX_MODELS[HIGGS_AUDIO_V3_4B_8BIT].fixed_fields)
+    p.synthesize(SENTENCE, fmt="wav")
+    p.preflight()
+    assert [b["model"] for b in server.speech_bodies] == ["/abs/h", "/abs/h"]
+    assert all("repetition_penalty" not in b for b in server.speech_bodies)
+    assert p.model == HIGGS_AUDIO_V3_4B_8BIT
+    assert p.server_id == "/abs/h"
+
+
+def test_server_id_defaults_to_the_model_name(clip):
+    assert make(MlxServer(), clip).server_id == TEST_MODEL
+
+
+def test_sampling_is_canonical(clip):
+    p = _provider_for(TEST_MODEL, clip, MlxServer(), sampling=Sampling(1, 1, 40))
+    assert p.sampling == {"temperature": 1.0, "top_k": 40, "top_p": 1.0}
+    assert all(isinstance(p.sampling[k], float) for k in ("temperature", "top_p"))
+
+
+def test_hosted_and_fake_sampling_is_none():
+    from emcee.tts.elevenlabs import ElevenLabsProvider
+    from emcee.tts.fake import FakeSpeechProvider
+    from emcee.tts.voxtral import VoxtralProvider
+    assert FakeSpeechProvider().sampling is None
+    assert VoxtralProvider(voice="v", api_key="k").sampling is None
+    assert ElevenLabsProvider(api_key="k", voice="v").sampling is None
 
 
 # --- identity -----------------------------------------------------------------
