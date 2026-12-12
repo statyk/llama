@@ -9,7 +9,7 @@ import sys
 import pytest
 
 
-@pytest.mark.parametrize("module", ["emcee.cli", "emcee.pieces"])
+@pytest.mark.parametrize("module", ["emcee.cli", "emcee.pieces", "emcee.mlx_lock"])
 def test_imports_without_fcntl(module):
     code = (
         "import sys; sys.modules['fcntl'] = None\n"
