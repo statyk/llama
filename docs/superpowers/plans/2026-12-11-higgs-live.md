@@ -16,7 +16,7 @@
 - Every test command runs from the worktree as `./.venv/bin/python -m pytest ...`. Never a bare `pytest` (the repo-root venv imports the main checkout's source).
 - Offline tasks must make **no HTTP request to any real server** (port 8000 is production) and run no `launchctl`. Task 8 adds an autouse fixture that fakes the unloader for every emcee test; until then no code path makes the new GET/DELETE calls.
 - After every task: `./.venv/bin/python -m pytest -q` is green (count = baseline + the task's new tests, minus none). Commit per task.
-- Tasks marked **HOLD: operator approval required** use the production mlx-audio server. Before starting one, the orchestrator stops and asks the operator; the operator runs `launchctl bootout gui/$(id -u)/com.lma-radio.emcee-pieces` first and `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.lma-radio.emcee-pieces.plist` afterwards. Agents never run `launchctl`.
+- Tasks marked **PRODUCTION PAUSE (pre-authorized)** use the production mlx-audio server. The operator authorized pausing production at any time during this implementation (2026-12-11), so no approval is needed to start one. The orchestrator itself (not an implementer) does it: first confirm no `emcee` process is running (`pgrep -fl emcee`; if one is, wait for it), then `launchctl bootout gui/$(id -u)/com.lma-radio.emcee-pieces`, run the task, and **always** restore afterwards, on failure too: `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.lma-radio.emcee-pieces.plist`, then confirm with `launchctl list | grep emcee-pieces`. Report the pause and restore times (from `date`) to the operator. Implementer subagents never run `launchctl`.
 - **Provisional Higgs constants (how the suite stays green before measurement):** Task 1 registers Higgs with clearly-marked provisional calibration constants and `provisional=True`, plus a `strict=True` xfail test asserting no registry entry is provisional. The suite is green (the xfail fails as expected). Task 16 swaps in the measured constants, sets `provisional=False`, and must delete the xfail marker (a strict xfail that passes turns the suite red, so it cannot be forgotten). The branch is not merge-ready until Task 16 is done.
 
 ## Global Constraints
@@ -611,16 +611,16 @@ The test (`pytest.mark.live`, skipped unless `EMCEE_MLX_URL`, `EMCEE_MLX_HIGGS_P
 
 ---
 
-### Task 15: Higgs calibration and memory measurements — **HOLD: operator approval required**
+### Task 15: Higgs calibration and memory measurements — **PRODUCTION PAUSE (pre-authorized)**
 
-Uses the production server. The orchestrator asks first; the operator boots out the pieces job (`launchctl bootout gui/$(id -u)/com.lma-radio.emcee-pieces`) and confirms. Agents run no `launchctl` and do not restart the server; any restart (`launchctl kickstart -k gui/$(id -u)/com.lma-radio.mlx-audio`) is the operator's, on request.
+Uses the production server under the pre-authorized pause (Global Constraints): the orchestrator boots out the pieces job, and may restart the server for the fresh-restart memory measurement (`launchctl kickstart -k gui/$(id -u)/com.lma-radio.mlx-audio`, then wait until `GET /v1/models` answers). Implementer subagents run no `launchctl`.
 
 - [ ] **Step 1: Install the model folder** — `cp -R ~/tts-bakeoff/round2/models/higgs-v3-4b-8bit ~/.mlx-audio/models/higgs-audio-v3-4b-8bit` (skip if present and identical: compare `ls -l` sizes).
 - [ ] **Step 2: Frame rate** — `./.venv/bin/python scripts/mlx_audio_calibrate.py --url http://127.0.0.1:8000 --model ~/.mlx-audio/models/higgs-audio-v3-4b-8bit --measure-frame-rate --stt-model <whisper id> --out <scratch>/higgs-fr.json`. Record the value.
 - [ ] **Step 3: Calibration at the provisional defaults (0.7 / 0.95 / 40)** with `--frame-rate <measured>`, `--server-pid <pid>`, `--footprint-poll`, `--clips-dir` in the scratchpad, `--out docs/superpowers/2026-12-NN-higgs-calibration-data-defaults.json` (NN = run date). **Memory check A:** this run follows a Qwen session (if Qwen is not resident, ask the operator whether to warm it with one `emcee say` first) — record the peak during the first Higgs generation.
 - [ ] **Step 4: Calibration at the reference settings** — `--temperature 1.0 --top-p 1.0 --top-k 0`, `--out ...-data-reference.json`.
 - [ ] **Step 5: Memory check B** — ask the operator to restart the server (kickstart); then one short Higgs render with `--footprint-poll` (fresh-server peak), and one with STT on (Higgs + whisper peak).
-- [ ] **Step 6: Report to the operator** (REPORT, then HOLD for classification): flagged units for listening, the recommended constants at both settings, frame rate, peaks. The operator's `--defects/--artefacts` re-derivation (`--reuse`) follows their listen. Then the operator re-bootstraps the pieces job.
+- [ ] **Step 6: Restore production, then report to the operator** (restore the pieces job as in Global Constraints as soon as the renders and measurements finish; then REPORT, and HOLD only for the operator's listen): flagged units for listening, the recommended constants at both settings, frame rate, peaks. The operator's `--defects/--artefacts` re-derivation (`--reuse`) follows their listen and needs no server.
 
 ---
 
@@ -639,11 +639,11 @@ Uses the production server. The orchestrator asks first; the operator boots out 
 
 ---
 
-### Task 17: Run the opt-in live test — **HOLD: operator approval required**
+### Task 17: Run the opt-in live test — **PRODUCTION PAUSE (pre-authorized)**
 
 - [ ] **Step 1:** Ask; the operator boots out the pieces job.
 - [ ] **Step 2:** `EMCEE_MLX_URL=http://127.0.0.1:8000 EMCEE_MLX_HIGGS_PATH=$HOME/.mlx-audio/models/higgs-audio-v3-4b-8bit [EMCEE_MLX_STT_MODEL=<id>] ./.venv/bin/python -m pytest -m live packages/emcee/tests/test_mlx_live.py -q` — Expected: PASS.
-- [ ] **Step 3:** Quote the server-log lines showing the sent sampling (`tail` of `~/.mlx-audio/server.log`) in the report; the operator re-bootstraps the pieces job.
+- [ ] **Step 3:** Quote the server-log lines showing the sent sampling (`tail` of `~/.mlx-audio/server.log`) in the report; the orchestrator restores the pieces job (Global Constraints) and reports the times.
 
 ---
 
