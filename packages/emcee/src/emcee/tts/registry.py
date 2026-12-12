@@ -105,6 +105,9 @@ def canonical_sampling(raw: object) -> dict | None:
         return None
     if not all(_num(raw[k]) for k in SAMPLING_KEYS):
         return None
+    k = raw["top_k"]
+    if isinstance(k, float) and not k.is_integer():
+        return None
     return Sampling(raw["temperature"], raw["top_p"], raw["top_k"]).as_dict()
 
 

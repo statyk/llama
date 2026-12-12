@@ -76,3 +76,11 @@ def test_recorded_sampling_and_drift_truth_table():
     assert sampling_drifted(h, base) is None            # no baseline: unknown
     assert sampling_drifted({**q, "sampling": "junk"}, base) is None
     assert sampling_drifted({"backend": "voxtral", "model": "m", "voice": "v"}, None) is False
+
+
+def test_non_integral_top_k_is_malformed_not_truncated():
+    bad = {"temperature": 0.7, "top_p": 0.95, "top_k": 40.5}
+    assert canonical_sampling(bad) is None
+    q = {"backend": "mlx_audio", "model": QWEN, "voice": "clone:x", "sampling": bad}
+    assert sampling_drifted(q, QWEN_LEGACY_BASELINE.as_dict()) is None
+    assert canonical_sampling({**bad, "top_k": 40.0}) == QWEN_LEGACY_BASELINE.as_dict()
