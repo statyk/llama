@@ -128,9 +128,10 @@ server ids:
 
 The provider holds two values. `.model` is the stable name; it feeds the render fingerprint,
 `TTSRecord.model` and drift. A separate **server id**, used only in request bodies and unload calls, is
-the `[tts.mlx_audio.paths]` value, expanduser'd and made absolute (the server runs with cwd
-`~/.mlx-audio`, so a relative path would resolve there), or the name itself when there is no `paths`
-entry (Qwen's HF id keeps working unchanged).
+the `[tts.mlx_audio.paths]` value, expanduser'd, or the name itself when there is no `paths`
+entry (Qwen's HF id keeps working unchanged). A `paths` value must be absolute or start with `~`;
+a relative one is a config load error (hand runs, the launchd pieces job and the server, whose working
+directory is `~/.mlx-audio`, would each resolve it differently).
 
 A registry model that needs a path and has none is a resolution error naming the key to set. Whether the
 registry marks "needs a local path" or the error comes from the server's preflight is the builder's
@@ -336,7 +337,7 @@ Offline, deterministic, with the existing fake `httpx` transports:
 - `presenter edit --tts-model` on a presenter with `[tts_sampling]` warns and still applies;
 - request bodies carry exactly the resolved fields plus the model's fixed fields (preflight too): Qwen
   sends `repetition_penalty = 1.0`, Higgs sends none;
-- server id: the `paths` value expanduser'd and made absolute in request bodies and unload calls; the
+- server id: the `paths` value expanduser'd (relative refused at load) in request bodies and unload calls; the
   stable name in the fingerprint, `TTSRecord.model` and drift;
 - `.sampling`: canonical (TOML `1` and `1.0` give the same key), `None` on hosted and `fake`, forwarded
   by `QualitySpeech`;
