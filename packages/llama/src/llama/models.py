@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_serializer, model_validator
 
 
 class SetlistConstraint(BaseModel):
@@ -367,6 +367,16 @@ class DJAudioTTS(BaseModel):
     backend: str
     model: str | None = None
     voice: str
+    # Local mlx models only: {temperature, top_k, top_p}. Omitted when None,
+    # exactly as emcee's TTSRecord serializes it.
+    sampling: dict[str, float | int] | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_absent_sampling(self, handler):
+        data = handler(self)
+        if data.get("sampling") is None:
+            data.pop("sampling", None)
+        return data
 
 
 class DJAudio(BaseModel):

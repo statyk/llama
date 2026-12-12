@@ -232,3 +232,33 @@ def test_voice_refuses_a_bad_moves_file_before_any_work(tmp_path, monkeypatch, c
     assert isinstance(result.exception, EmceeError)
     assert str(home / "moves.json") in str(result.exception)
     assert (pkg_dir / "manifest.json").read_bytes() == before
+
+
+def test_record_carries_sampling_for_mlx_and_omits_it_for_fake(tmp_path, monkeypatch):
+    from emcee.models import TTSRecord
+    fake = TTSRecord(backend="fake", model="fake-model", voice="fake-voice")
+    assert fake.model_dump() == {"backend": "fake", "model": "fake-model", "voice": "fake-voice"}
+    assert "sampling" not in json.loads(fake.model_dump_json())
+    samp = {"temperature": 0.7, "top_k": 40, "top_p": 0.95}
+    rec = TTSRecord(backend="mlx_audio", model="m", voice="clone:x", sampling=samp)
+    assert rec.model_dump()["sampling"] == samp
+    assert json.loads(rec.model_dump_json())["sampling"] == samp
+
+
+def test_voicing_records_the_speech_sampling(tmp_path, monkeypatch):
+    samp = {"temperature": 0.7, "top_k": 40, "top_p": 0.95}
+    _, station = station_home(tmp_path, monkeypatch)
+    _arm_llm(monkeypatch)
+    pkg_dir = build_package(station, slug="showS", profile=None)
+    from emcee.tts.fake import FakeSpeechProvider
+    real_init = FakeSpeechProvider.__init__
+
+    def init(self, *a, **kw):
+        real_init(self, *a, **kw)
+        self.sampling = samp
+    monkeypatch.setattr(FakeSpeechProvider, "__init__", init)
+
+    result = runner.invoke(app, ["voice", str(pkg_dir)])
+
+    assert result.exit_code == 0, result.output
+    assert _dj_audio(pkg_dir)["tts"]["sampling"] == samp

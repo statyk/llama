@@ -11,7 +11,7 @@ either side changes.
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_serializer
 
 
 class ScriptNotes(BaseModel):
@@ -45,11 +45,22 @@ class TTSRecord(BaseModel):
     TTS resolution; `model`/`voice` from the provider instance -- the same
     values the render-cache key uses, so one record per package is exact.
     `voice` is a preset name, or `clone:<sha256[:16]>` of the reference clip
-    (voxtral) or of the clip plus its transcript (mlx_audio)."""
+    (voxtral) or of the clip plus its transcript (mlx_audio).
+    `sampling` is the canonical {temperature, top_k, top_p} a local mlx model
+    rendered with; absent (never null) for hosted and fake backends, so their
+    records stay byte-identical to before it existed."""
 
     backend: str
     model: str | None
     voice: str
+    sampling: dict[str, float | int] | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_absent_sampling(self, handler):
+        data = handler(self)
+        if data.get("sampling") is None:
+            data.pop("sampling", None)
+        return data
 
 
 class DJAudioBlock(DJClips):

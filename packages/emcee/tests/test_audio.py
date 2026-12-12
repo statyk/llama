@@ -1184,3 +1184,50 @@ def test_chunked_block_with_bed_narrows_and_falls_back(tmp_path):
     data = render_speech_mp3(PASSAGE, speech, chunking=_C, bed_pcm=bed_pcm, bed_rate=bed_rate)
     assert data.startswith(b"\xff")
     assert speech.calls == [PASSAGE, _S1, _S2, _S3]
+
+
+# --- sampling in the render key (Qwen's legacy baseline keeps today's key) ---
+from types import SimpleNamespace as _N
+
+from emcee.audio import _render_key
+from emcee.tts.registry import HIGGS_AUDIO_V3_4B_8BIT, QWEN_LEGACY_BASELINE, Sampling
+
+_QWEN_MODEL = "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16"
+# Computed on the code at 04e1bb9c, before `_render_key` knew about sampling.
+QWEN_KEY_TODAY = "1e6a65bb378a9de5eb08be48840cbdb66f2c2b1e21c42484d93c11c032253b67"
+
+
+def _skey(speech) -> str:
+    return _render_key("Hello there, and welcome.", speech, chunking=Chunking(250, True),
+                       bed_key="", loud_key="\nloud=1")
+
+
+def test_qwen_key_unchanged_at_baseline():
+    s = _N(voice="clone:0123456789abcdef", model=_QWEN_MODEL,
+           sampling=QWEN_LEGACY_BASELINE.as_dict())
+    assert _skey(s) == QWEN_KEY_TODAY
+
+
+def test_qwen_key_changes_off_baseline():
+    s = _N(voice="clone:0123456789abcdef", model=_QWEN_MODEL,
+           sampling=Sampling(0.9, 0.95, 40).as_dict())
+    assert _skey(s) != QWEN_KEY_TODAY
+
+
+def test_higgs_key_always_includes_sampling():
+    base = dict(voice="clone:0123456789abcdef", model=HIGGS_AUDIO_V3_4B_8BIT)
+    with_s = _N(**base, sampling=Sampling(0.7, 0.95, 40).as_dict())
+    assert _skey(with_s) != _skey(_N(**base, sampling=None))
+
+
+def test_int_and_float_sampling_give_one_key():
+    base = dict(voice="v", model=HIGGS_AUDIO_V3_4B_8BIT)
+    a = _N(**base, sampling=Sampling(1, 1, 40).as_dict())
+    b = _N(**base, sampling=Sampling(1.0, 1.0, 40).as_dict())
+    assert _skey(a) == _skey(b)
+
+
+def test_hosted_key_unchanged():
+    s = _N(voice="clone:0123456789abcdef", model=_QWEN_MODEL, sampling=None)
+    assert _skey(s) == QWEN_KEY_TODAY
+    assert _skey(_N(voice="clone:0123456789abcdef", model=_QWEN_MODEL)) == QWEN_KEY_TODAY

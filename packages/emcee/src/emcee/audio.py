@@ -25,6 +25,7 @@ from emcee.speech_text import Lexicon, normalize_for_speech
 from emcee.tts.bed import Bed, load_bed_pcm, mix_bed
 from emcee.tts.loudness import LOUDNESS_VERSION, normalize_speech
 from emcee.tts.provider import SpeechBlocked, SpeechDefect, SpeechError
+from emcee.tts.registry import MLX_MODELS
 from emcee.tts.room_tone import ROOM_TONE_VERSION, fill_room_tone
 from emcee.workspace import atomic_write_bytes, atomic_write_text
 
@@ -390,7 +391,9 @@ def _render_key(spoken: str, speech, *, chunking: Chunking | None, bed_key: str,
     """The DJ-clip cache key. The unchunked string is the pre-chunking formula,
     byte for byte. A chunked one adds the digest of the planned chunks (so a
     new ceiling that plans differently re-renders, one that plans the same
-    does not) and, when room tone is on, its version."""
+    does not) and, when room tone is on, its version. Sampling (a local mlx
+    model's temperature/top_k/top_p) is appended last, but only when it is not
+    that model's legacy baseline, so Qwen at today's values keeps its key."""
     key = f"{spoken}\n{speech.voice}\n{speech.model}\nchunk={chunking is not None}{bed_key}{loud_key}"
     if chunking is not None:
         # Outside any f-string expression: a backslash there is a SyntaxError on 3.11.
@@ -398,6 +401,12 @@ def _render_key(spoken: str, speech, *, chunking: Chunking | None, bed_key: str,
         key += "\nchunks=" + hashlib.sha256(joined.encode()).hexdigest()[:16]
         if chunking.room_tone:
             key += f"\ntone={ROOM_TONE_VERSION}"
+    sampling = getattr(speech, "sampling", None)
+    if sampling is not None:
+        entry = MLX_MODELS.get(speech.model)
+        baseline = entry.legacy_baseline if entry is not None else None
+        if baseline is None or sampling != baseline.as_dict():
+            key += "\nsampling=" + json.dumps(sampling, sort_keys=True)
     return hashlib.sha256(key.encode()).hexdigest()
 
 
