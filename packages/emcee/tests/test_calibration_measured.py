@@ -10,12 +10,13 @@ from importlib import resources
 import pytest
 
 from emcee.tts import verify
-from emcee.tts.calibration import (CALIBRATED_MODELS, QWEN3_TTS_1_7B_BASE, cap_seconds,
-                                   guard_problem, max_tokens_for)
+from emcee.tts.calibration import (QWEN3_TTS_1_7B_BASE, cap_seconds, guard_problem,
+                                   max_tokens_for)
+from emcee.tts.registry import MLX_MODELS
 from emcee.tts.mlx_audio import PREFLIGHT_TEXT
 from emcee.tts.verify import transcript_problem
 
-CAL = CALIBRATED_MODELS[QWEN3_TTS_1_7B_BASE]
+CAL = MLX_MODELS[QWEN3_TTS_1_7B_BASE].calibration
 
 # From the calibration data file (selection rules in the plan, Task 12 Step 6).
 CLEAN_EDGES: list[tuple[int, float]] = [
@@ -162,3 +163,8 @@ def test_qwen_1_7b_calibration_is_pinned_exactly():
         "max_floor_s": 2.0, "max_s_per_char": 0.09, "min_s_per_char": 0.04,
         "min_slack_s": 0.5, "cap_margin_s": 1.0,
     }
+
+
+@pytest.mark.xfail(strict=True, reason="Higgs constants are provisional until plan Task 16")
+def test_no_registry_entry_is_provisional():
+    assert not [n for n, m in MLX_MODELS.items() if m.provisional]

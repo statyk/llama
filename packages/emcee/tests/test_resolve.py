@@ -4,7 +4,7 @@ import pytest
 
 from emcee.config import EmceeConfig
 from emcee.presenters import Presenter
-from emcee.tts import calibration
+from emcee.tts import calibration, registry
 from emcee.tts.elevenlabs import DEFAULT_MODEL as EL_DEFAULT
 from emcee.tts.resolve import DEFAULT_MODELS, TTSResolution, TTSResolutionError, resolve_tts
 from emcee.tts.voxtral import DEFAULT_MODEL as VOX_DEFAULT
@@ -30,8 +30,8 @@ def mlx_host(**overrides) -> Presenter:
 def test_test_models_are_never_production_entries():
     # Production entries are measured (plan Task 12); test entries exist only
     # inside a test, via calibrate_test_model.
-    assert TEST_MODEL not in calibration.CALIBRATED_MODELS
-    assert TEST_MODEL_B not in calibration.CALIBRATED_MODELS
+    assert TEST_MODEL not in registry.MLX_MODELS
+    assert TEST_MODEL_B not in registry.MLX_MODELS
 
 
 def test_calibration_invariants():
@@ -175,10 +175,10 @@ def test_mlx_pin_resolution_fields(monkeypatch):
 
 
 def test_test_calibration_is_registered_only_inside_a_test(monkeypatch):
-    assert TEST_MODEL not in calibration.CALIBRATED_MODELS
+    assert TEST_MODEL not in registry.MLX_MODELS
     calibrate_test_model(monkeypatch)
-    assert calibration.CALIBRATED_MODELS[TEST_MODEL] is TEST_CAL
+    assert registry.MLX_MODELS[TEST_MODEL].calibration is TEST_CAL
     monkeypatch.undo()
     # The registration is undone with the monkeypatch: nothing leaks into
     # the production table.
-    assert TEST_MODEL not in calibration.CALIBRATED_MODELS
+    assert TEST_MODEL not in registry.MLX_MODELS

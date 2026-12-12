@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from emcee.config import HOSTED_BACKENDS, EmceeConfig
 from emcee.errors import EmceeError
 from emcee.presenters import Presenter
-from emcee.tts.calibration import CALIBRATED_MODELS
+from emcee.tts.registry import MLX_MODELS
 from emcee.tts.elevenlabs import DEFAULT_MODEL as ELEVENLABS_DEFAULT_MODEL
 from emcee.tts.voxtral import DEFAULT_MODEL as VOXTRAL_DEFAULT_MODEL
 
@@ -65,8 +65,8 @@ def resolve_tts(config: EmceeConfig, presenter: Presenter | None, *,
         if not model:
             where = "the presenter's tts_model or " if presenter is not None else ""
             raise TTSResolutionError(f"{who}: no mlx_audio model: set {where}[tts.mlx_audio] model")
-        if model not in CALIBRATED_MODELS:
-            known = ", ".join(sorted(CALIBRATED_MODELS)) or "none yet"
+        if model not in MLX_MODELS:
+            known = ", ".join(sorted(MLX_MODELS)) or "none yet"
             raise TTSResolutionError(
                 f"{who}: mlx_audio model not calibrated for the runaway guard: {model!r} "
                 f"(calibrated: {known})")

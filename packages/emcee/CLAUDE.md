@@ -289,7 +289,7 @@ else:                                                # this run's write: put it 
   its own cwd) plus `ref_text` (`voice_clone_text`), always requests WAV, and
   never falls back. Every mlx clip passes the per-model runaway guard
   (`tts/calibration.py`: `max_tokens` capped in proportion to the text, the
-  duration checked; `CALIBRATED_MODELS` holds MEASURED entries only, and an
+  duration checked; `emcee.tts.registry.MLX_MODELS` holds the per-model entries (calibration, sampling defaults), measured except the provisional Higgs one, and an
   uncalibrated model is a resolution error). The quality layer
   (`tts/quality.py`) owns the ONE re-synthesis; a second guard or
   verification failure is a `SpeechDefect` that fails the package. Optional

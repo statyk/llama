@@ -3,8 +3,9 @@
 The guard (spec section 3) caps each request's max_tokens in proportion to
 the text's length and checks the returned audio's duration against that
 length. Tokens become seconds through the model's codec frame rate, so every
-constant is per model: emcee carries a table of calibrated mlx models, and
-resolving to a model outside it is a configuration error
+constant is per model: emcee carries a registry of mlx models
+(`emcee.tts.registry.MLX_MODELS`), and resolving to a model outside it is a
+configuration error
 ("mlx_audio model not calibrated for the runaway guard").
 
 Lengths are measured in characters of whitespace-collapsed text (see
@@ -40,23 +41,6 @@ class ModelCalibration:
 
 
 QWEN3_TTS_1_7B_BASE = "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16"
-
-# Model id -> calibration. Every entry is MEASURED; adding a model means a
-# calibration run (scripts/mlx_audio_calibrate.py). Evidence and derivation:
-# docs/superpowers/2026-10-12-mlx-audio-calibration.md.
-CALIBRATED_MODELS: dict[str, ModelCalibration] = {
-    QWEN3_TTS_1_7B_BASE: ModelCalibration(
-        frame_rate_hz=12.5,          # qwen3_tts/config.py
-        cap_floor_s=5.0,
-        cap_s_per_char=0.09,         # = max_s_per_char
-        max_floor_s=2.0,
-        max_s_per_char=0.09,         # derived 0.08; 0.09 approved by the operator (take spread)
-        min_s_per_char=0.04,
-        min_slack_s=0.5,
-        cap_margin_s=1.0,
-    ),
-}
-
 
 def text_units(text: str) -> int:
     """The length the guard scales with: characters of whitespace-collapsed text."""

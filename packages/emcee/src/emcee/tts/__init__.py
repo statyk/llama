@@ -1,5 +1,5 @@
 from emcee.config import EmceeConfig
-from emcee.tts.calibration import CALIBRATED_MODELS
+from emcee.tts.registry import MLX_MODELS
 from emcee.tts.elevenlabs import ElevenLabsProvider
 from emcee.tts.fake import FakeSpeechProvider
 from emcee.tts.mlx_audio import MlxAudioProvider
@@ -39,7 +39,7 @@ def _mlx_provider(config: EmceeConfig, resolution: TTSResolution, *, voice: str 
     mlx = config.tts.mlx_audio
     return MlxAudioProvider(url=mlx.url, model=resolution.model, clone_ref=clone_ref,
                             clone_text=clone_text,
-                            calibration=CALIBRATED_MODELS[resolution.model],
+                            calibration=MLX_MODELS[resolution.model].calibration,
                             timeout_s=mlx.timeout_s)
 
 

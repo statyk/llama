@@ -14,7 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from emcee.tts.calibration import CALIBRATED_MODELS, QWEN3_TTS_1_7B_BASE
+from emcee.tts.calibration import QWEN3_TTS_1_7B_BASE
+from emcee.tts.registry import MLX_MODELS
 from emcee.tts.mlx_audio import MlxAudioProvider
 from emcee.tts.quality import QualitySpeech
 from emcee.tts.verify import SttClient, Verifier
@@ -33,7 +34,7 @@ REF_TEXT = Path(os.environ.get("EMCEE_MLX_REF_TEXT", "~/tts-bakeoff/refs/phil_ex
 def test_live_preflight_synthesis_and_verification():
     inner = MlxAudioProvider(url=URL, model=QWEN3_TTS_1_7B_BASE, clone_ref=str(REF),
                              clone_text=REF_TEXT.read_text(),
-                             calibration=CALIBRATED_MODELS[QWEN3_TTS_1_7B_BASE])
+                             calibration=MLX_MODELS[QWEN3_TTS_1_7B_BASE].calibration)
     speech = QualitySpeech(inner, backend="mlx_audio",
                            verifier=Verifier(SttClient(url=URL, model=STT_MODEL)))
     try:
