@@ -26,7 +26,9 @@ Two problems came up while preparing this:
 
 1. **Sampling is uncontrolled.** emcee sends no sampling settings. mlx-audio 0.6.10, in production
    since 2026-12-11, fills missing fields from the model's `generation_config.json`. That moved Qwen from
-   0.5.8's temperature 0.7 / top_p 0.95 / top_k 40 / repetition_penalty 1.0 to 0.9 / 1.0 / 50 / 1.05.
+   0.5.8's temperature 0.7 / top_p 0.95 / top_k 40 to 0.9 / 1.0 / 50. (Its repetition_penalty default
+   also moved, 1.0 to 1.05, but that has no effect on emcee's renders: every emcee Qwen render clones
+   with a transcript, and mlx-audio then floors repetition_penalty at 1.5 in both versions.)
    The operator hears more voice variation between chunks after the upgrade. Higgs's model folder has no
    `generation_config.json`, so every Higgs bake-off render used the server fallback, 0.7 / 0.95 / 40.
    Higgs's own code default is temperature 1.0 with no top-k/top-p limit. A server upgrade should never
@@ -41,8 +43,8 @@ Two problems came up while preparing this:
 
 ## Goals
 
-- G1. emcee sends `temperature`, `top_p`, `top_k` and (where the model honours it) `repetition_penalty`
-  explicitly on every mlx_audio speech request, using values emcee resolves.
+- G1. emcee sends `temperature`, `top_p` and `top_k` explicitly on every mlx_audio speech request,
+  using values emcee resolves, plus any fixed per-model fields from the registry.
 - G2. Sampling resolves per model, then per presenter, then per render (see "Sampling resolution").
 - G3. Higgs 8-bit is a calibrated, selectable mlx_audio model with a stable name.
 - G4. emcee never leaves the server holding a model other than the one it is using, and never leaves
@@ -91,17 +93,22 @@ Two problems came up while preparing this:
 Today `tts/calibration.py` holds `CALIBRATED_MODELS: dict[model_id, ModelCalibration]`, and
 `resolve.py` rejects any mlx model outside it. Extend this into a per-model registry entry carrying:
 - the guard calibration (unchanged shape; frame rate per model);
-- the **accepted sampling settings** (Qwen: all four; Higgs: temperature, top_p, top_k. Higgs's
-  `generate()` drops `repetition_penalty`, verified in mlx-audio 0.6.10
-  `higgs_audio_v3/model.py`);
+- the **tunable sampling settings**: temperature, top_p and top_k, for both models. Repetition
+  penalty is not tunable. Every emcee Qwen render clones with a transcript, which makes mlx-audio use
+  `max(repetition_penalty, 1.5)` (0.5.8 and 0.6.10; `qwen3_tts.py:1284` in 0.6.10), and Higgs's
+  `generate()` ignores it (verified in 0.6.10 `higgs_audio_v3/model.py`);
+- **fixed request fields** per model, sent on every request and not tunable. Qwen sends
+  `repetition_penalty = 1.0`, so the server never substitutes its own 1.05 and the request stays
+  explicit. Higgs sends none;
 - the **built-in sampling defaults**:
-  - Qwen 1.7B bf16: `temperature 0.7, top_p 0.95, top_k 40, repetition_penalty 1.0` (what every
-    existing Qwen clip was rendered with on 0.5.8).
+  - Qwen 1.7B bf16: `temperature 0.7, top_p 0.95, top_k 40` (what every existing Qwen clip was
+    rendered with on 0.5.8).
   - Higgs 8-bit: `temperature 0.7, top_p 0.95, top_k 40` (what the bake-off used and the operator
     approved). **Provisional:** these are the server's fallback, not Higgs's reference settings
     (temperature 1.0, no top-k/top-p limit), and they are untested against them. Expect them to change
-    after post-ship listening tests. Changing them is a one-line registry edit; Higgs sampling is always
-    in its fingerprint, so a change re-renders correctly.
+    after post-ship listening tests. Changing them is a registry edit (moving to the reference settings
+    also swaps in their recorded calibration constants, section 6); Higgs sampling is always in its
+    fingerprint, so a change re-renders correctly.
   - **"No limit" must be expressible** so the reference settings can be tried: the registry declares
     per model how each setting turns off (Higgs: `top_p = 1.0`, `top_k = 0`; mlx-audio 0.6.10 treats
     `top_k <= 0` as no limit). The range checks in section 2 allow those values for models that declare
@@ -119,15 +126,20 @@ server ids:
 "higgs-audio-v3-4b-8bit" = "/Users/shawn/.mlx-audio/models/higgs-audio-v3-4b-8bit"
 ```
 
-A name with no `paths` entry is sent to the server as-is (Qwen's HF id keeps working unchanged). A
-registry model that needs a path and has none is a resolution error naming the key to set. Whether the
+The provider holds two values. `.model` is the stable name; it feeds the render fingerprint,
+`TTSRecord.model` and drift. A separate **server id**, used only in request bodies and unload calls, is
+the `[tts.mlx_audio.paths]` value, expanduser'd and made absolute (the server runs with cwd
+`~/.mlx-audio`, so a relative path would resolve there), or the name itself when there is no `paths`
+entry (Qwen's HF id keeps working unchanged).
+
+A registry model that needs a path and has none is a resolution error naming the key to set. Whether the
 registry marks "needs a local path" or the error comes from the server's preflight is the builder's
 call; a clear message before any LLM spend is required.
 
 ### 2. Sampling resolution
 
-For an mlx_audio render, each accepted setting resolves first match wins:
-1. `emcee say --temperature/--top-p/--top-k/--repetition-penalty` (per render);
+For an mlx_audio render, each tunable setting resolves first match wins:
+1. `emcee say --temperature/--top-p/--top-k` (per render);
 2. presenter `[tts_sampling]` table;
 3. config `[tts.mlx_audio.sampling."<model name>"]`;
 4. the registry's built-in default.
@@ -144,35 +156,48 @@ temperature = 0.6
 Rules:
 - `[tts_sampling]` is allowed only with `tts = "mlx_audio"` (as `tts_model` is today). Keys are
   strict: an unknown key is a load error.
-- Ranges: temperature > 0 and ≤ 2; top_p > 0 and ≤ 1; top_k an integer ≥ 1; repetition_penalty ≥ 1
-  and ≤ 2.
-- A setting the resolved model does not accept (from any layer) is a `TTSResolutionError` naming the
-  model and the setting. It is checked at resolution (the model may come from config), before any LLM
-  spend.
-- `emcee presenter edit` gains `--temperature/--top-p/--top-k/--repetition-penalty` and matching
-  `--clear-*` flags. `presenter show` and `list` show non-default sampling.
+- Ranges: temperature > 0 and ≤ 2; top_p > 0 and ≤ 1; top_k an integer ≥ 1, or the model's declared
+  no-limit value.
+- A value the resolved model does not allow (from any layer; e.g. `top_k = 0` for a model that
+  declares no no-limit value) is a `TTSResolutionError` naming the model and the setting. It is checked
+  at resolution (the model may come from config), before any LLM spend.
+- `emcee presenter edit` gains `--temperature/--top-p/--top-k` and matching `--clear-*` flags.
+  `presenter show` and `list` show non-default sampling.
+- When a presenter has `[tts_sampling]` set, `emcee presenter edit --tts-model` (a model change)
+  prints a warning that the sampling was tuned for another model and may need `--clear-*`. Warning
+  only; the edit goes ahead.
 - `say` sampling flags need the render to resolve to mlx_audio (usage error otherwise), like
   `--tts-model`.
-- `TTSResolution` carries the resolved sampling (a frozen mapping of only the accepted settings).
-  `MlxAudioProvider` sends exactly those fields on every speech request, the preflight included.
+- `TTSResolution` carries the resolved sampling (a frozen mapping of the three tunable settings).
+  `MlxAudioProvider` sends exactly those fields, plus the model's fixed request fields, on every speech
+  request, the preflight included.
 
 ### 3. Fingerprint, record, drift
 
-- **Render fingerprint** (`audio._render_key`): add the resolved sampling when it differs from the
-  model's **legacy baseline**. For Qwen 1.7B bf16, the baseline is the 0.5.8 server defaults
-  (0.7 / 0.95 / 40 / 1.0). Existing Qwen clips keep their keys, so no mass re-render. Any change from
+- **Provider sampling.** Providers expose `.sampling`: a canonical mapping of the sent tunable
+  settings (floats as floats, so TOML `1` and `1.0` are equal; serialized with sorted keys). It is
+  `None` on hosted providers and on `fake`. `QualitySpeech` forwards it as it forwards `.voice` and
+  `.model`.
+- **Render fingerprint** (`audio._render_key`): reads `speech.sampling` and adds it when it differs
+  from the model's **legacy baseline**. For Qwen 1.7B bf16, the baseline is the 0.5.8 server defaults
+  (0.7 / 0.95 / 40). Existing Qwen clips keep their keys, so no mass re-render. Any change from
   the baseline changes the key. Models with no pre-existing clips (Higgs) have no baseline: their
   sampling is always in the key. Keep the baseline a frozen constant separate from the built-in
   default, so a later default change does invalidate correctly.
   - **Known gap to check at build time:** clips rendered on 0.6.10 between 2026-12-11 01:09 and ship
-    used 0.9 / 1.0 / 50 / 1.05 but carry baseline keys. `voiced_on` is a local date (newest clip only)
+    used 0.9 / 1.0 / 50 but carry baseline keys. `voiced_on` is a local date (newest clip only)
     and pieces mp3s carry no record, so the listing works by date and file mtime and may include a
     few clips from before 01:09. The builder lists, in the handback: station packages with
     `dj_audio.voiced_on >= 2026-12-11` and a Qwen record, and `piece-*.mp3` files with mtime on or
     after 2026-12-11. The operator decides about re-voicing them; nothing automatic.
-- **Record** (`TTSRecord` in `dj_audio.tts`): add `sampling` (a dict of the sent settings). Older
+- **Record** (`TTSRecord` in `dj_audio.tts`): add `sampling` (the provider's `.sampling`). Older
   records lack it. Nothing outside emcee reads `dj_audio.tts`; verified that llama and transmitter don't
-  read its subfields.
+  read its subfields. llama's documentation copy, `DJAudioTTS` in
+  `packages/llama/src/llama/models.py`, gets the same optional `sampling` field, kept
+  shape-compatible by hand.
+- **Kept-clip warning** (`_warn_if_tts_changed` in `cli.py`): also compares the recorded sampling
+  against the provider's, with the same baseline rule for records without sampling, so
+  `--keep-script --fresh` warns when kept clips were rendered at different sampling.
 - **Drift** (`_TtsNow`, `emcee status`, `run --keep-script --drifted`): a show is drifted when its
   recorded sampling differs from what its presenter now resolves to. **A record without `sampling` is
   compared as the model's legacy baseline**, so old Qwen shows are not drifted under default settings.
@@ -183,14 +208,21 @@ Rules:
 ### 4. Server lock
 
 - A non-blocking `fcntl.flock` on `<emcee root>/mlx-audio.lock` (local disk), written with the
-  holder's pid and command line for messages.
+  holder's pid and command line for messages. The lock module imports `fcntl` guarded (no-op on
+  non-POSIX), as `pieces.py` does, because `emcee --help` runs on the Windows release leg.
 - **Who takes it:** any emcee command that will make a request to the mlx-audio server (TTS on
   mlx_audio, STT verification via `[tts.mlx_audio] stt_model`, `presenter --transcribe`, `pieces`). It
-  is taken after config/resolution checks and before the first server request (preflight). It is held
-  until the command's last server request and its end-of-run unload are done.
-  - My call: a whole `emcee run` holds it for the run, LLM scripting time included. This prevents
-    another command from reloading a model between packages. Cost: a scheduled `pieces` run skips while
-    a long batch runs; it catches up on its next schedule.
+  is taken after config/resolution checks and never held across an operator prompt.
+  - `voice`, `say` and `pieces`: acquired before the first server request (preflight), held until the
+    last server request and the after-use unload are done.
+  - `emcee run`: acquired once, after the `Proceed?` answer (or `--yes`) and before the first package,
+    if any selected package needs the server (mlx TTS or mlx STT verification). Held to the end of the
+    run, LLM scripting time included. This prevents another command from reloading a model between
+    packages. Cost: a scheduled `pieces` run skips while a long batch runs; it catches up on its next
+    schedule. A refusal aborts the whole run before any package is touched (exit 1), and never counts
+    as a package failure.
+  - `presenter --transcribe`: held for the STT request only; emcee then unloads and releases it before
+    the confirmation prompt.
 - **When held:**
   - `emcee pieces` prints `the mlx-audio server is in use by <holder>` and exits 0. It already exits 0
     (printing `another emcee pieces is running`) when its own `pieces.lock` is held.
@@ -198,18 +230,18 @@ Rules:
     when it finishes`. No waiting.
 - **Non-emcee tools take it too.** The lock helper lives in an importable emcee module, so `scripts/`
   (run with the repo venv, where emcee is installed) can take it. `scripts/mlx_audio_calibrate.py` and
-  the opt-in live test take the lock and use unload-before-use. While they hold it, the scheduled
-  `pieces` (launchd, every 900 s) skips instead of loading Qwen plus whisper mid-calibration. Why:
-  DELETE only drops the server's dict entry, and a request already running keeps its own reference.
-  So unloading a model under another client's in-flight render still leaves two models resident. The
-  lock, not the unload, is what prevents that. Ad-hoc tools that ignore the lock are a documented
-  operator risk (runbook).
+  the opt-in live test take the lock and use unload-before-use. Why: DELETE only drops the server's
+  dict entry, and a request already running keeps its own reference. So unloading a model under
+  another client's in-flight render still leaves two models resident. The lock, not the unload, is
+  what prevents that. The lock makes the scheduled `pieces` (launchd, every 900 s) skip only once the
+  pieces install carries it. Calibration and the live test run before that, while pieces still runs
+  from the old install and takes no server lock, so there the runbook's `launchctl bootout` of the
+  pieces job (sections 6 and 8) is what keeps it from loading Qwen plus whisper mid-calibration.
+  Ad-hoc tools that ignore the lock are a documented operator risk (runbook).
 - Commands that never touch the server (a Voxtral-only run with no mlx verification, `status`, `move`)
   don't take it.
-- Does not replace or interact with the station lock or `pieces.lock`. Lock order (server lock vs.
-  station lock vs. pieces.lock) must be fixed and documented to rule out deadlock. Builder's call which
-  order; the per-package station lock is taken repeatedly inside a run, so the server lock outside it
-  is the natural choice.
+- Does not replace or interact with the station lock or `pieces.lock`. All three locks (server,
+  station, pieces) are try-once and never block, so no ordering can deadlock; keep them non-blocking.
 
 ### 5. Unloading
 
@@ -221,41 +253,59 @@ Rules:
   0.6.10). emcee then `DELETE`s every listed model except the TTS model about to be used and the
   configured `stt_model` (when this command will use STT).
 - **After use:** when the command finishes (success, failure, or Ctrl-C, best effort, in a `finally`),
-  emcee `DELETE`s every model it used, STT included. This protects later non-emcee loaders (bake-off
-  and calibration scripts, manual tests), which take no lock.
+  emcee `DELETE`s every model it used, STT included. This protects later non-emcee loaders that take
+  no lock (bake-off scripts, manual tests).
 - Compare model ids against the **server id** (the path for Higgs, from `[tts.mlx_audio.paths]`), not
   the stable name.
-- `204` and `404` both count as success. A server that is down or errors on unload produces a warning
-  on stderr and never fails the command or changes its exit code.
-- Config: `[tts.mlx_audio] unload_after = true` (default) turns off only the after-use unload.
-  Unload-before-use is always on.
+- `204` and `404` both count as success.
+- **Before-use failure:** if the server is reachable but the `GET` or a `DELETE` returns an error other
+  than 404, the command fails before preflight with a clear message. A server that is down fails at
+  preflight, as today. At a mid-run model switch in `emcee run`, the same failure stops the run there:
+  packages already voiced keep their audio, and the rest are reported as not attempted, the way the
+  existing consecutive-failure stop does. It does not go on to the next package, which would hit the
+  same server.
+- **After-use failure:** a server that is down or errors on unload produces a warning on stderr and
+  never fails the command or changes its exit code.
+- Config: `[tts.mlx_audio] unload_after` defaults to `true`. Setting `[tts.mlx_audio] unload_after =
+  false` turns off only the after-use unload. Unload-before-use is always on.
+- **Limitation:** SIGTERM or SIGHUP while the station lock is held ends the process via `os._exit`, so
+  the after-use unload does not run. The kernel still releases the flock, and the next emcee command's
+  unload-before-use clears the resident model. No new mechanism.
 
 ### 6. Higgs model folder and calibration
 
-- **Rebuild script** `scripts/build_higgs_8bit.py` (or `.sh`): converts `bosonai/higgs-audio-v3-tts-4b`
-  with `mlx_audio.convert -q --q-bits 8 --q-group-size 64` into `~/.mlx-audio/models/higgs-audio-v3-4b-8bit`.
-  Then it applies the codec fix: the conversion drops the 528 codec tensors, so copy them from the bf16
+- **Model folder:** production copies the existing working folder
+  `~/tts-bakeoff/round2/models/higgs-v3-4b-8bit` to `~/.mlx-audio/models/higgs-audio-v3-4b-8bit`. No
+  rebuild script. The calibration doc records the recipe for a future rebuild: convert
+  `bosonai/higgs-audio-v3-tts-4b` with `mlx_audio.convert -q --q-bits 8 --q-group-size 64`, then apply
+  the codec fix. The conversion drops the 528 codec tensors, so copy them from the bf16
   `model.safetensors` into `codec.safetensors` and add them to the index. Without the fix, loading fails
-  with `No safetensors with codec prefix 'tied.embedding.modality_embeddings.0.model.'`. The existing
-  working folder `~/tts-bakeoff/round2/models/higgs-v3-4b-8bit` is the reference to compare against
-  (tensor list and dtypes, and a render check).
-- **Calibration:** generalise `scripts/mlx_audio_calibrate.py` to take the model and sampling, and
-  calibrate Higgs 8-bit on the production server at **both** its provisional defaults (0.7 / 0.95 / 40)
-  **and** its reference settings (temperature 1.0, no top-k/top-p limit). Ship constants that hold for
-  both (the looser of the two), so moving the default within that range after the listening tests needs
-  no recalibration. A setting outside that range (e.g. temperature above 1.0) is not blocked, but the
-  runbook says to re-run the calibration check first. Measure the
-  frame rate (Higgs uses a delay pattern over 8 codebooks; the guard's tokens-to-seconds conversion must
-  be right for it). Record evidence in
+  with `No safetensors with codec prefix 'tied.embedding.modality_embeddings.0.model.'`.
+- **Calibration:** generalise `scripts/mlx_audio_calibrate.py` to take the model path and sampling as
+  arguments (not via config; see section 8), and calibrate Higgs 8-bit on the production server at
+  **both** its provisional defaults (0.7 / 0.95 / 40) **and** its reference settings (temperature 1.0,
+  no top-k/top-p limit). Ship the constants derived at the defaults. Record the reference-setting
+  constants in the calibration doc, ready to swap in if the listening tests pick those settings, so
+  moving the default then means swapping in the recorded constants, not rerunning. A setting outside
+  both calibrated points is not blocked, but the runbook says to re-run the calibration check first.
+  Measure the frame rate (Higgs uses a delay pattern over 8 codebooks; the guard's tokens-to-seconds
+  conversion must be right for it). Record evidence in
   `docs/superpowers/2026-12-NN-higgs-calibration.md` as the Qwen calibrations were. **Re-check
   `PREFLIGHT_MAX_TOKENS = 200`** against Higgs's frame rate.
-- Calibration renders need the production server with Qwen unloaded. The calibration script itself
-  should use the same unload-before-use behaviour (or call the emcee helper).
+- **Memory check during calibration:** measure the server pid's footprint during the first Higgs
+  generation after a Qwen session vs. after a fresh server restart, and with Higgs plus whisper (STT
+  on). Record both in the calibration doc. This checks the memory premise above.
+- Calibration renders need the production server with Qwen unloaded. The calibration script takes the
+  server lock and uses the same unload-before-use behaviour (or calls the emcee helper). Before
+  calibration, the operator stops the scheduled pieces job, which still runs from the old install and
+  takes no server lock: `launchctl bootout gui/$(id -u)/com.lma-radio.emcee-pieces`. Afterwards:
+  `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.lma-radio.emcee-pieces.plist`.
 
 ### 7. Docs and runbook
 
-- README: Higgs folder build, `[tts.mlx_audio.paths]`, sampling config/presenter/flags, the server lock,
-  unloading, and `launchctl kickstart -k` to free memory.
+- README: installing the Higgs model folder (and where the rebuild recipe lives),
+  `[tts.mlx_audio.paths]`, sampling config/presenter/flags, the server lock, unloading, and
+  `launchctl kickstart -k` to free memory.
 - `packages/emcee/CLAUDE.md`: the new rules (lock, unload, sampling resolution, fingerprint baseline).
 - Fix the stale `mlx-audio 0.5.8` reference in `tts/mlx_audio.py`'s module docstring.
 
@@ -269,22 +319,45 @@ pieces venv and the binary back to back; until both are updated, avoid hand runs
 interval. Calibrating Higgs happens before release (the registry entry ships with the constants), from
 the repo venv, holding the lock via the script.
 
+- **Pieces job during calibration and the live test.** The scheduled pieces job runs from the old
+  install then, so it takes no server lock. Before calibration or the opt-in live test:
+  `launchctl bootout gui/$(id -u)/com.lma-radio.emcee-pieces`. Afterwards:
+  `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.lma-radio.emcee-pieces.plist`.
+- **New config keys wait for both installs.** emcee config and presenter TOML are strict
+  (`extra="forbid"`), so an old install rejects the new keys. Add `[tts.mlx_audio.paths]`,
+  `[tts.mlx_audio.sampling]`, `unload_after` and presenter `[tts_sampling]` only after **both** installs
+  are updated. Calibration passes the model path to the script directly, not via config.
+
 ## Testing
 
 Offline, deterministic, with the existing fake `httpx` transports:
-- sampling resolution order, rejection of unaccepted settings, ranges, presenter strictness;
-- request bodies carry exactly the resolved fields (preflight too);
+- sampling resolution order, ranges and declared no-limit values, rejection of a disallowed value,
+  presenter strictness (`repetition_penalty` in `[tts_sampling]` is a load error);
+- `presenter edit --tts-model` on a presenter with `[tts_sampling]` warns and still applies;
+- request bodies carry exactly the resolved fields plus the model's fixed fields (preflight too): Qwen
+  sends `repetition_penalty = 1.0`, Higgs sends none;
+- server id: the `paths` value expanduser'd and made absolute in request bodies and unload calls; the
+  stable name in the fingerprint, `TTSRecord.model` and drift;
+- `.sampling`: canonical (TOML `1` and `1.0` give the same key), `None` on hosted and `fake`, forwarded
+  by `QualitySpeech`;
 - fingerprint unchanged for Qwen at baseline (pin with an existing key literal), changed off baseline,
   Higgs always includes sampling;
 - drift: old record without sampling at baseline → not drifted; changed presenter sampling → drifted;
-- lock: second holder refused (exit 1); pieces skips (exit 0); lock released on exceptions;
+  `_warn_if_tts_changed` warns on a sampling change under the same baseline rule;
+- lock: second holder refused (exit 1); pieces skips (exit 0); lock released on exceptions; `run`
+  takes it after `Proceed?`, and a refusal aborts before any package (exit 1, no package failure
+  counted); `presenter --transcribe` releases it before its confirmation prompt; the lock module
+  imports without `fcntl`;
 - unload: before-use deletes everything except the current TTS model and STT; after-use deletes what
-  was used; server down → warning, exit code unchanged; 404 tolerated; path vs. name compared correctly.
-Live, opt-in: one Higgs `emcee say` render through the production server, confirming the server log
-shows the sent sampling and `GET /v1/models` lists only Higgs (+ STT) during and nothing after.
+  was used; before-use error from a reachable server (other than 404) fails the command before
+  preflight; after-use with server down or erroring → warning, exit code unchanged; 404 tolerated;
+  path vs. name compared correctly; `unload_after = false` skips only the after-use unload.
+Live, opt-in (pieces job booted out first, per section 8): one Higgs `emcee say` render through the
+production server, confirming the server log shows the sent sampling and `GET /v1/models` lists only
+Higgs (+ STT) during and nothing after.
 
 ## Left to the builder
 
-Registry structure; lock order and helper placement; how unload hooks into each command (context
-manager vs. explicit calls); exact output wording beyond the messages above; rebuild script language;
-whether `pieces` and `transcribe` share one lock helper with `run`/`voice`/`say`.
+Registry structure; lock helper placement; how unload hooks into each command (context manager vs.
+explicit calls); exact output wording beyond the messages above; whether `pieces` and `transcribe`
+share one lock helper with `run`/`voice`/`say`.
