@@ -11,7 +11,10 @@ through a dot-prefixed temp (`.piece-<id>.mp3.<token>.tmp`, `.piece-<id>.failed.
 <token>.tmp`) and `os.replace`, so a reader never sees a half file; only those two
 temp shapes are cleaned here, never transmitter's `.piece-*.txt.*.tmp`. One run at
 a time: a non-blocking flock on `<emcee root>/pieces.lock` (local disk, not the
-share). No station lock: no package is touched.
+share). No station lock: no package is touched. The mlx-audio server lock
+(`mlx_lock`) is taken before the preflight and held through the run: a busy server
+ends the run with exit 0 (the next scheduled run retries), and every other loaded
+model is unloaded first and the models used afterwards (`MlxSession`).
 """
 import hashlib
 import json
@@ -32,6 +35,8 @@ except ImportError:  # pragma: no cover - non-POSIX fallback
 
 from emcee.audio import _encode_mp3
 from emcee.config import EmceeConfig
+from emcee.mlx_lock import ServerBusy
+from emcee.mlx_session import MlxSession, ServerPrepareError, server_ids
 from emcee.piece_audio import finish_take, onset_problem, pcm_to_wav, read_wav
 from emcee.presenters import load_presenter
 from emcee.process import speech_for
@@ -272,13 +277,21 @@ def run_command(config: EmceeConfig, folder: Path, presenter_id: str, *, max_tak
             err("error: emcee pieces needs [tts.mlx_audio] stt_model for strict verification")
             return 1
         speech = stt = None
+        mlx = MlxSession(config, command="emcee pieces")
         try:
             speech = _speech(config, presenter_id)
+            mlx.prepare(server_ids(config, speech)[0], config.tts.mlx_audio.stt_model)
             speech.preflight()
             stt = _stt(config)
             _clean_own_temps(folder)
             run_pieces(folder, speech=speech, stt=stt, lexicon=load_lexicon(config.root),
                        max_takes=max_takes, limit=limit, echo=echo)
+        except ServerBusy as exc:
+            echo(f"the mlx-audio server is in use by {exc.holder}")
+            return 0
+        except ServerPrepareError as exc:
+            err(f"error: {exc}")
+            return 1
         except SpeechError as exc:
             err(f"error: {exc}")
             for line in getattr(exc, "details", []):
@@ -295,6 +308,7 @@ def run_command(config: EmceeConfig, folder: Path, presenter_id: str, *, max_tak
                         close()
                     except Exception:
                         pass
+            mlx.close()
         return 0
     finally:
         os.close(fd)

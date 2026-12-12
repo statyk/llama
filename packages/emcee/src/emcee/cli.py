@@ -45,7 +45,6 @@ from emcee.retitle import MANIFEST as _MANIFEST, RetitlePlan, TitleWriteFailed, 
 from emcee.station_lock import LOCK_NAME, StationLocked, holder_text, read_lock, station_lock
 from emcee.speech_text import load_lexicon, normalize_for_speech
 from emcee.tts.bed import load_bed_pcm
-from emcee.tts.provider import SpeechError
 from emcee.tts.verify import SttClient
 from emcee.tts.registry import sampling_drifted
 from emcee.tts.resolve import TTSResolutionError, resolve_tts
@@ -1205,7 +1204,10 @@ def pieces_cmd(
     --max-takes times; a piece that never passes gets piece-<id>.failed. A
     piece-<id>.expect file replaces the text the transcript is compared with.
     Touches no package and takes no station lock; one run at a time (a lock at
-    <emcee root>/pieces.lock; a second run says so and exits 0)."""
+    <emcee root>/pieces.lock; a second run says so and exits 0). It takes the
+    mlx-audio server lock too: if another command holds it, this run says so and
+    exits 0 (the next run retries); otherwise every other loaded model is
+    unloaded first and the models it used afterwards."""
     code = pieces_mod.run_command(
         load_config(), folder, presenter, max_takes=max_takes, limit=limit, dry_run=dry_run,
         echo=typer.echo, err=lambda m: typer.echo(m, err=True))
@@ -1978,8 +1980,9 @@ def _abs_clip(path: str) -> str:
 def _draft_transcript(config: EmceeConfig, clip: str) -> str:
     """`--transcribe`: draft voice_clone_text by transcribing `clip` with
     verification's STT client and [tts.mlx_audio] stt_model, print it, and
-    return it only on confirmation. With [tts.verify] backends empty the STT
-    model is unloaded afterwards (the server keeps every model resident)."""
+    return it only on confirmation. Takes the mlx-audio server lock (a busy
+    server is an error) and, per `[tts.mlx_audio] unload_after`, unloads the STT
+    model afterwards; both are done before the prompt."""
     mlx = config.tts.mlx_audio
     if not mlx.stt_model:
         _usage("--transcribe needs [tts.mlx_audio] stt_model (a speech-to-text model on "
@@ -1989,19 +1992,14 @@ def _draft_transcript(config: EmceeConfig, clip: str) -> str:
     except OSError as exc:
         raise EmceeError(f"cannot read the voice clone {clip}: {exc}") from exc
     stt = SttClient(url=mlx.url, model=mlx.stt_model, timeout_s=mlx.timeout_s)
+    session = MlxSession(config, command="emcee presenter --transcribe")
     try:
-        try:
-            text = stt.transcribe(audio)
-        finally:
-            # Memory on the host is tight: free the STT model even when the
-            # transcription failed (unless verification keeps it in use).
-            if not config.tts.verify.backends:
-                try:
-                    stt.unload()
-                except SpeechError as exc:
-                    typer.echo(f"note: {exc}", err=True)
+        session.prepare(None, mlx.stt_model)
+        text = stt.transcribe(audio)
     finally:
+        # Before the prompt: the server lock is never held across a question.
         stt.close()
+        session.close()
     if not text:
         raise EmceeError("the transcription came back empty; give --voice-clone-text by hand")
     typer.echo("transcript draft:")

@@ -6,11 +6,13 @@ import pytest
 from typer.testing import CliRunner
 
 from emcee.cli import app
+from emcee.mlx_session import ModelUnloader
 from emcee.presenters import Presenter, PresenterError, load_presenter, save_presenter
 from emcee.tts.provider import SpeechError
 from emcee.tts.verify import SttClient
 
 from tests.mlx_helpers import MlxServer, wav_bytes
+from tests.test_mlx_commands import holder  # noqa: F401
 
 runner = CliRunner()
 DRAFT = "It's the chemistry, basically."
@@ -55,6 +57,9 @@ def _file(home) -> Path:
 
 def _stt(monkeypatch, server: MlxServer) -> None:
     monkeypatch.setattr("emcee.cli.SttClient", partial(SttClient, transport=server.transport()))
+    monkeypatch.setattr("emcee.mlx_session.make_unloader",
+                        lambda url, timeout_s: ModelUnloader(
+                            url, timeout_s=timeout_s, transport=server.transport()))
 
 
 # --- plain fields ---------------------------------------------------------------
@@ -248,13 +253,13 @@ def test_transcribe_declined_leaves_the_file_untouched(tmp_path, monkeypatch):
     assert _file(home).read_bytes() == before
 
 
-def test_transcribe_keeps_the_stt_model_loaded_when_verification_is_on(tmp_path, monkeypatch):
+def test_transcribe_unloads_the_stt_model_when_verification_is_on(tmp_path, monkeypatch):
     home = _home(tmp_path, monkeypatch, STT_VERIFY_CONFIG)
     _clone(home, tmp_path)
     server = MlxServer(transcript=lambda last: DRAFT)
     _stt(monkeypatch, server)
     assert _edit("--transcribe", input="y\n").exit_code == 0
-    assert server.deletes == []
+    assert server.deletes == [{"model_name": "stt/test-model"}]
 
 
 def test_transcribe_transcribes_the_new_clip(tmp_path, monkeypatch):
@@ -317,13 +322,13 @@ def test_transcribe_failure_with_verification_off_still_unloads_the_stt_model(tm
     assert _file(home).read_bytes() == before
 
 
-def test_transcribe_failure_with_verification_on_does_not_unload(tmp_path, monkeypatch):
+def test_transcribe_failure_with_verification_on_still_unloads(tmp_path, monkeypatch):
     home = _home(tmp_path, monkeypatch, STT_VERIFY_CONFIG)
     _clone(home, tmp_path)
     server = MlxServer(stt_status=500)
     _stt(monkeypatch, server)
     assert _edit("--transcribe", input="y\n").exit_code == 1
-    assert server.deletes == []
+    assert server.deletes == [{"model_name": "stt/test-model"}]
 
 
 def test_transcribe_empty_transcription_is_an_error_and_writes_nothing(tmp_path, monkeypatch):
@@ -338,19 +343,40 @@ def test_transcribe_empty_transcription_is_an_error_and_writes_nothing(tmp_path,
     assert _file(home).read_bytes() == before
 
 
-def test_transcribe_prints_a_note_when_the_unload_fails_but_still_proceeds(tmp_path, monkeypatch):
+def test_transcribe_releases_lock_before_prompt(tmp_path, monkeypatch):
+    from emcee.mlx_lock import ServerLock
     home = _home(tmp_path, monkeypatch, STT_CONFIG)
     _clone(home, tmp_path)
+    server = MlxServer(transcript=lambda last: DRAFT)
+    _stt(monkeypatch, server)
+    seen = {}
 
-    def boom(self):
-        raise SpeechError("could not unload 'stt/test-model' from mlx-audio: boom")
+    def confirm(*a, **k):
+        probe = ServerLock(home, command="t")
+        probe.acquire()  # raises ServerBusy if the lock is still held
+        probe.release()
+        seen["deletes"] = list(server.deletes)
+        return True
 
-    monkeypatch.setattr(SttClient, "unload", boom)
-    _stt(monkeypatch, MlxServer(transcript=lambda last: DRAFT))
-    r = _edit("--transcribe", input="y\n")
+    monkeypatch.setattr("emcee.cli.typer.confirm", confirm)
+    r = _edit("--transcribe")
     assert r.exit_code == 0, r.output
-    assert "note: could not unload 'stt/test-model' from mlx-audio: boom" in r.output
+    assert seen["deletes"] == [{"model_name": "stt/test-model"}]
     assert load_presenter(home, "phil").voice_clone_text == DRAFT
+
+
+def test_transcribe_busy_lock_exit_1(tmp_path, monkeypatch, holder):  # noqa: F811
+    home = _home(tmp_path, monkeypatch, STT_CONFIG)
+    _clone(home, tmp_path)
+    before = _file(home).read_bytes()
+    server = MlxServer(transcript=lambda last: DRAFT)
+    _stt(monkeypatch, server)
+    holder(home)
+    r = _edit("--transcribe", input="y\n")
+    assert r.exit_code == 1
+    assert "the mlx-audio server is in use by emcee pieces" in str(r.exception)
+    assert server.transcriptions == [] and server.deletes == []
+    assert _file(home).read_bytes() == before
 
 
 def test_draft_transcript_expands_a_tilde_clip_path(tmp_path, monkeypatch):

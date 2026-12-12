@@ -16,7 +16,12 @@ from typer.testing import CliRunner
 from emcee import pieces
 from emcee.cli import app
 from emcee.piece_audio import pcm_to_wav
+from emcee.mlx_lock import ServerLock
+from emcee.mlx_session import UnloadError
 from emcee.tts.provider import SpeechBlocked, SpeechDefect, SpeechError
+
+from tests.mlx_helpers import FakeUnloader
+from tests.test_mlx_commands import holder  # noqa: F401
 
 runner = CliRunner()
 RATE = 24000
@@ -476,3 +481,69 @@ def test_write_error_stops_cleanly_leaving_no_temp(env, monkeypatch):
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)  # released
     finally:
         os.close(fd)
+
+
+# --- the mlx-audio server lock ---------------------------------------------------------
+
+
+def _lock_free(home) -> bool:
+    probe = ServerLock(home, command="t")
+    try:
+        probe.acquire()
+    except Exception:
+        return False
+    probe.release()
+    return True
+
+
+def test_pieces_skips_with_exit_0_when_server_busy(env, monkeypatch, holder):  # noqa: F811
+    i = put(env.folder, "with Cracker.")
+    speech = FakeSpeech()
+    seam(monkeypatch, speech, FakeStt(["With Cracker."]))
+    monkeypatch.setattr("emcee.mlx_session.make_unloader", lambda url, t: FakeUnloader())
+    holder(env.home, "emcee run")
+    r = run(env)
+    assert r.exit_code == 0, r.output
+    assert "the mlx-audio server is in use by emcee run" in r.output
+    assert speech.preflights == 0 and speech.sent == []
+    assert not (env.folder / f"piece-{i}.mp3").exists()
+    assert not (env.folder / f"piece-{i}.failed").exists()
+
+
+def test_pieces_prepare_error_exit_1(env, monkeypatch):
+    i = put(env.folder, "with Cracker.")
+    speech = FakeSpeech()
+    seam(monkeypatch, speech, FakeStt())
+
+    class Broken(FakeUnloader):
+        def loaded(self):
+            raise UnloadError("HTTP 500")
+
+    monkeypatch.setattr("emcee.mlx_session.make_unloader", lambda url, t: Broken())
+    r = run(env)
+    assert r.exit_code == 1
+    assert "could not free the mlx-audio server before use" in r.output
+    assert speech.preflights == 0
+    assert not (env.folder / f"piece-{i}.mp3").exists()
+    assert _lock_free(env.home)
+
+
+def test_pieces_releases_server_lock_and_unloads_the_stt_model(env, monkeypatch):
+    put(env.folder, "with Cracker.")
+    seam(monkeypatch, FakeSpeech(), FakeStt(["With Cracker."]))
+    unloader = FakeUnloader(["other"])
+    monkeypatch.setattr("emcee.mlx_session.make_unloader", lambda url, t: unloader)
+    r = run(env)
+    assert r.exit_code == 0, r.output
+    assert unloader.deletes == ["other", "whisper"]  # before-use clear, then after-use
+    assert _lock_free(env.home)
+
+
+def test_pieces_dry_run_takes_no_server_lock(env, monkeypatch, holder):  # noqa: F811
+    put(env.folder, "with Cracker.")
+    monkeypatch.setattr("emcee.mlx_session.make_unloader", boom)
+    holder(env.home)
+    r = run(env, "--dry-run")
+    assert r.exit_code == 0, r.output
+    assert "with Cracker." in r.output
+    assert "in use by" not in r.output
