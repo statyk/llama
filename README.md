@@ -774,10 +774,14 @@ and the rest of `emcee run` carries on.
    api_key` (they apply wherever that backend voices); your existing `[tts]
    api_key` keeps working while `[tts] backend` is hosted. Don't set the same
    key in both places.
-6. **Memory.** The server keeps every model it has served resident until it
-   restarts: presenters pinned to different mlx models hold all of them, and
-   with verification on it also holds the STT model (`--transcribe` unloads
-   the STT model again when verification is off). Measured on the 16 GB mini
+6. **Memory.** Emcee unloads what it used after each command (and clears
+   other models before use; see "Higgs Audio v3 on air" step 4), so residency
+   below holds only for non-emcee clients or with `[tts.mlx_audio]
+   unload_after = false`: then the server keeps every model it has served
+   resident until it restarts, presenters pinned to different mlx models hold
+   all of them, and verification also holds the STT model (`--transcribe`
+   follows `unload_after` and unloads the STT model afterwards whether or not
+   verification is on). Measured on the 16 GB mini
    (evidence doc, "Memory headroom"): with Qwen 1.7B plus Whisper resident and
    verification on, chunk-rendering a 1200-character segment (measured with
    sentence-sized chunks) kept the server at
@@ -869,7 +873,8 @@ needs one extra step.
    The rebuild recipe (convert `bosonai/higgs-audio-v3-tts-4b`, then the codec
    fix) and the measured calibration points live in
    `docs/superpowers/2026-12-12-higgs-calibration.md`. Then map the name to the
-   folder:
+   folder (**only after both installs are updated; see step 5, Rollout
+   order**):
 
        [tts.mlx_audio.paths]
        "higgs-audio-v3-4b-8bit" = "~/.mlx-audio/models/higgs-audio-v3-4b-8bit"
@@ -878,7 +883,9 @@ needs one extra step.
    config loads. Emcee asks the server for the folder path, not the stable name,
    and compares unloads against that path.
 
-2. **Sampling.** Temperature, top_p and top_k are tunable per render. Each
+2. **Sampling.** Temperature, top_p and top_k are tunable per render. (The
+   config table and the presenter `[tts_sampling]` below are new keys: add them
+   only after both installs are updated; see step 5, Rollout order.) Each
    resolves first match wins: `emcee say --temperature/--top-p/--top-k`, then
    the presenter's `[tts_sampling]` (set with `emcee presenter edit
    --temperature/--top-p/--top-k`, cleared with `--clear-temperature`,
