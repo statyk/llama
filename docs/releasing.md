@@ -94,8 +94,16 @@ the leg (for whichever target it hit); we never silently ship unsigned.
 
 ## GitHub Actions secrets
 
-Set these once on the repo (they never expire on their own, but rotate as your
-Apple/Azure credentials rotate):
+Set these once on the repo, and rotate them as your Apple/Azure credentials
+rotate. **`AZURE_CLIENT_SECRET` does expire:** it is an Entra ID app-registration
+client secret with a fixed lifetime (the current one, made 2026-12-13 for 180
+days, expires about 2027-06-11). An expired one fails the windows leg with
+`AADSTS7000222 ... client secret keys ... are expired`. To rotate: find the app
+under the `LitCat` signing account → Access control (IAM) → Role assignments
+(the Certificate Profile Signer entry), then Entra ID → App registrations → All
+applications → that app → Certificates & secrets → New client secret; store its
+**Value** (not the Secret ID) with `gh secret set AZURE_CLIENT_SECRET`, then
+`gh run rerun <run-id> --failed` (the tag need not move).
 
 ### macOS signing
 
