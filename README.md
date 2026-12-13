@@ -657,8 +657,9 @@ place — a single cron entry, one operator — not fanned out.
 **Local TTS on this Mac (`mlx_audio`).** A presenter (or the house voice) can
 be voiced by a free local model served by [mlx-audio](https://github.com/Blaizzy/mlx-audio)'s
 `mlx_audio.server`, instead of hosted Voxtral. Only calibrated models resolve
-(today: `mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16`; evidence in
-`docs/superpowers/2026-10-12-mlx-audio-calibration.md`), and an `mlx_audio`
+(today: `mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16`, evidence in
+`docs/superpowers/2026-10-12-mlx-audio-calibration.md`, and
+`higgs-audio-v3-4b-8bit`, see "Higgs Audio v3 on air" below), and an `mlx_audio`
 voice never falls back to another backend: if the server is down, its
 packages fail (before any LLM spend, and without touching a voiced package)
 and the rest of `emcee run` carries on.
@@ -668,8 +669,8 @@ and the rest of `emcee run` carries on.
    Voxtral from the newly edited clip. (Older binaries silently ignore these
    keys; from this release an unknown key is a load error.)
 2. **A dedicated venv, pinned to the evaluated mlx-audio**, whose server-side
-   sampling defaults (temperature, top_k, top_p) define the evaluated voice —
-   emcee does not send them. From a checkout of this repo (the constraints
+   version is part of the evaluated voice (emcee sends the sampling settings
+   itself; see "Higgs Audio v3 on air" below). From a checkout of this repo (the constraints
    file is the evaluated environment's `pip freeze`). The venv is named for
    its version, so an upgrade is a new venv beside the old one and rolling
    back is pointing the launchd agent (step 4) at the old one again. `torch`
@@ -853,6 +854,108 @@ and the rest of `emcee run` carries on.
 
    A re-pinned presenter never reuses the other backend's clips (the render
    cache keys on backend voice and model), so its next packages re-render.
+
+**Higgs Audio v3 on air (`mlx_audio`, rollout).** The second calibrated model
+is the 8-bit Higgs Audio v3 4B, under the stable name
+`higgs-audio-v3-4b-8bit`. The stable name is what you put in `tts_model`,
+`model` and the config tables; the server loads it from a local folder, so it
+needs one extra step.
+
+1. **Install the model folder.** Copy the working folder (no rebuild needed):
+
+       cp -R ~/tts-bakeoff/round2/models/higgs-v3-4b-8bit \
+             ~/.mlx-audio/models/higgs-audio-v3-4b-8bit
+
+   The rebuild recipe (convert `bosonai/higgs-audio-v3-tts-4b`, then the codec
+   fix) and the measured calibration points live in
+   `docs/superpowers/2026-12-12-higgs-calibration.md`. Then map the name to the
+   folder:
+
+       [tts.mlx_audio.paths]
+       "higgs-audio-v3-4b-8bit" = "~/.mlx-audio/models/higgs-audio-v3-4b-8bit"
+
+   A path must be absolute or start with `~`; a relative one is refused when the
+   config loads. Emcee asks the server for the folder path, not the stable name,
+   and compares unloads against that path.
+
+2. **Sampling.** Temperature, top_p and top_k are tunable per render. Each
+   resolves first match wins: `emcee say --temperature/--top-p/--top-k`, then
+   the presenter's `[tts_sampling]` (set with `emcee presenter edit
+   --temperature/--top-p/--top-k`, cleared with `--clear-temperature`,
+   `--clear-top-p`, `--clear-top-k`), then the config table
+   `[tts.mlx_audio.sampling."<model name>"]`, then the registry default
+   (0.7 / 0.95 / 40 for both models; Qwen's is also its frozen legacy baseline,
+   so existing Qwen clips keep their fingerprints). `[tts_sampling]` is allowed
+   only with `tts = "mlx_audio"`, and unknown keys are a load error. Ranges:
+   temperature > 0 and <= 2; top_p > 0 and <= 1; top_k an integer >= 1. Higgs
+   also accepts its no-limit values, `top_p = 1.0` and `top_k = 0`; Qwen has
+   none. A disallowed value is a resolution error naming the model and the
+   setting, before any LLM spend. `repetition_penalty` is not tunable (Qwen
+   always sends 1.0, Higgs ignores it). Higgs sampling is always part of the
+   render fingerprint, so changing it re-renders; `emcee status` shows
+   `(now: new sampling)` for a drifted show.
+
+   Two settings are calibrated: 0.7 / 0.95 / 40 (shipped) and 1.0 / 1.0 / 0
+   (Higgs's reference settings; recorded, not shipped). **Before using a
+   setting outside both, re-run the calibration check
+   (`scripts/mlx_audio_calibrate.py`) first**; the guard constants are one
+   calibrated point with the sampling. At 1.0 / 1.0 / 0, long unchunked
+   segments (920 and 1200 characters) truncated during calibration, and one
+   truncation passed both the guard and verification; emcee chunks by paragraph
+   by default, so that is the stress case, not the normal path. Verification
+   thresholds in `emcee/tts/verify.py` stay global (set for Qwen). The Higgs
+   derivation suggests a looser `MISS_FRACTION` (0.3, against 0.15 now), so
+   Higgs verification can false-reject clean takes; there are no per-model
+   thresholds yet.
+
+3. **The server lock.** One client of the mlx-audio server at a time: two
+   models resident can crash the 16 GB Mac, and the server's unload does not
+   stop a render already in flight. Every emcee command that will talk to the
+   server takes a non-blocking flock on `<emcee root>/mlx-audio.lock` (holder
+   pid and command inside): `emcee voice`, `run` (once, after `Proceed?`/`--yes`,
+   held to the end of the run), `say`, `pieces`, `presenter --transcribe`, and
+   `scripts/mlx_audio_calibrate.py` and the opt-in live test. A busy lock
+   refuses with `the mlx-audio server is in use by <holder>; try again when it
+   finishes` (exit 1; `run` aborts before any package). `emcee pieces` prints
+   `the mlx-audio server is in use by <holder>` and exits 0, so the scheduled
+   job catches up next interval. A crashed holder leaves nothing stale (the
+   kernel drops the flock). **Tools that ignore the lock** (bake-off scripts,
+   manual `curl`s, the old pieces install) are an operator risk: do not run
+   them while emcee is voicing.
+
+4. **Unloading.** Before using the server (after taking the lock, and at each
+   switch to a different TTS model inside `emcee run`), emcee lists the loaded
+   models and unloads all but the TTS model it is about to use and the
+   configured `stt_model`; a server error there fails the command (`could not
+   free the mlx-audio server before use`). That step is always on. After use
+   (success, failure or Ctrl-C, best effort) emcee unloads the models it used;
+   `[tts.mlx_audio] unload_after = false` turns off only this half, and a
+   failure here only warns. Limitation: SIGTERM or SIGHUP while the station lock
+   is held ends the process at once, so the after-use unload does not run; the
+   next command's before-use unload clears it. To get memory back by hand:
+
+       launchctl kickstart -k gui/$(id -u)/com.lma-radio.mlx-audio
+
+5. **Rollout order.** There are two installs: the signed binary
+   (`~/.local/bin/emcee`) and the pieces venv (`~/.venvs/emcee-pieces`, a
+   non-editable snapshot).
+   - Calibrate before release, from the repo venv (the script takes the lock
+     and the model path as arguments, not via config). The scheduled pieces job
+     still runs from the old install and takes no server lock, so stop it
+     around calibration and around the opt-in live test
+     (`./.venv/bin/pytest -m live packages/emcee/tests/test_mlx_live.py`):
+
+         launchctl bootout gui/$(id -u)/com.lma-radio.emcee-pieces
+         # ... calibrate / live test ...
+         launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.lma-radio.emcee-pieces.plist
+
+   - Release, then reinstall the pieces venv and the binary back to back. The
+     lock protects nothing until both carry it; until both are updated, avoid
+     hand runs that overlap a pieces interval (every 900 s).
+   - Add the new config keys (`[tts.mlx_audio.paths]`,
+     `[tts.mlx_audio.sampling]`, `unload_after`) and presenter
+     `[tts_sampling]` only after **both** installs are updated: config and
+     presenter TOML are strict, so an old install rejects them.
 
 **Concert announcement pieces (`emcee pieces`).** transmitter writes short
 announcement texts (`piece-<id>.txt`, `<id>` = the first 12 hex digits of the

@@ -289,7 +289,7 @@ else:                                                # this run's write: put it 
   its own cwd) plus `ref_text` (`voice_clone_text`), always requests WAV, and
   never falls back. Every mlx clip passes the per-model runaway guard
   (`tts/calibration.py`: `max_tokens` capped in proportion to the text, the
-  duration checked; `emcee.tts.registry.MLX_MODELS` holds the per-model entries (calibration, sampling defaults), measured except the provisional Higgs one, and an
+  duration checked; `emcee.tts.registry.MLX_MODELS` holds the per-model entries (calibration, sampling defaults), both measured, and an
   uncalibrated model is a resolution error). The quality layer
   (`tts/quality.py`) owns the ONE re-synthesis; a second guard or
   verification failure is a `SpeechDefect` that fails the package. Optional
@@ -301,6 +301,58 @@ else:                                                # this run's write: put it 
   `emcee/data/preflight_en.wav`). Evidence: `docs/superpowers/2026-10-12-mlx-audio-probe.md`
   and `…-mlx-audio-calibration.md` (adding a model means a calibration run,
   `scripts/mlx_audio_calibrate.py`). Runbook: README "Local TTS on this Mac".
+  **Higgs on air: registry, sampling, lock, unload**
+  (`docs/superpowers/specs/2026-12-11-higgs-live-design.md`; runbook README
+  "Higgs Audio v3 on air"). `tts/registry.py:MLX_MODELS` entries carry the guard
+  calibration, default sampling, per-setting no-limit values (Higgs `top_p
+  1.0`, `top_k 0`), fixed request fields (Qwen `repetition_penalty 1.0`),
+  an optional frozen `legacy_baseline` and `needs_path`. Higgs is the stable
+  name `higgs-audio-v3-4b-8bit`; the server id is the folder from
+  `[tts.mlx_audio.paths]` (absolute or `~`, relative refused). Compare unloads
+  and server requests against the server id, never the stable name.
+  **Sampling resolves** `say --temperature/--top-p/--top-k` > presenter
+  `[tts_sampling]` > `[tts.mlx_audio.sampling."<name>"]` > registry default;
+  ranges temperature (0, 2], top_p (0, 1], top_k int >= 1 or the model's
+  no-limit value, else `TTSResolutionError` before any spend; only
+  `tts = "mlx_audio"` may carry it; `repetition_penalty` is not tunable.
+  Calibrated points: 0.7/0.95/40 (shipped constants) and 1.0/1.0/0 (recorded in
+  `docs/superpowers/2026-12-12-higgs-calibration.md`, swapped in together with
+  the sampling default); any other point: re-run the calibration first.
+  **Fingerprint baseline:** `audio._render_key` adds `speech.sampling` only
+  when it differs from the model's legacy baseline. Qwen's baseline
+  (`QWEN_LEGACY_BASELINE` 0.7/0.95/40) is FROZEN, a separate object from its
+  default, so existing clips keep their keys when the default moves; Higgs has
+  no baseline, so its sampling is always keyed. `TTSRecord` gains `sampling`;
+  llama's `DJAudioTTS` copy is optional and shape-compatible by hand.
+  **Record/drift rule:** a record without `sampling` is compared as the
+  model's baseline (old Qwen shows are not drifted at default settings); with no
+  baseline a missing record is unknown, never drifted (`recorded_sampling`,
+  `sampling_drifted`).
+  **Server lock** (`mlx_lock.py`): non-blocking flock on `<emcee root>/
+  mlx-audio.lock` (pid, command, start time inside; fcntl guarded for the
+  Windows release leg). Taken by `voice`, `say`, `pieces` (before the
+  preflight, held through the after-use unload), `run` (once, after
+  `Proceed?`/`--yes`, only if a selected package needs the server, held to the
+  end), `presenter --transcribe` (STT request only), `scripts/
+  mlx_audio_calibrate.py` and the `live` test. Held: `error: the mlx-audio
+  server is in use by <holder>; try again when it finishes`, exit 1 (`run`
+  aborts before any package, not a package failure); `pieces` prints `the
+  mlx-audio server is in use by <holder>` and exits 0. Never hold it across an
+  operator prompt; all three locks (server, station, pieces) stay try-once so
+  no ordering deadlocks. Tools that ignore it are an operator risk.
+  **Unloading** (`mlx_session.py:MlxSession`): before use, after the lock and
+  at each model switch in `run`, `GET /v1/models` then `DELETE` all but the
+  TTS model about to be used and the `stt_model` (404 and 204 are success); a
+  non-404 error fails the command (`could not free the mlx-audio server before
+  use`, `run` stops there, not a consecutive-failure count). After use, in a
+  `finally`, it unloads the models used, gated by `[tts.mlx_audio] unload_after`
+  (default true; before-use is always on); a failure only warns. SIGTERM/SIGHUP
+  while the station lock is held `os._exit`s, so no after-use unload; the next
+  command's before-use clears it. **Offline tests never reach a server:** an
+  autouse fixture (`tests/conftest.py`) swaps `emcee.mlx_session.make_unloader`
+  for `FakeUnloader`; `live`-marked tests keep the real one. `verify.py`
+  thresholds stay global (set for Qwen); Higgs's derivation suggests a looser
+  `MISS_FRACTION`, not shipped.
   `presenters.py` manages `presenters/<id>.toml` (`emcee presenter
   add/edit/list/show/remove`) — the same TOML shape llama's presenters used to
   have (`name`/`sex`/`character` + exactly one of `voice`/`voice_clone`,
