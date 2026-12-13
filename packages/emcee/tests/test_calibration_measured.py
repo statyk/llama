@@ -11,9 +11,9 @@ import pytest
 
 from emcee.tts import verify
 from emcee.tts.calibration import (QWEN3_TTS_1_7B_BASE, cap_seconds, guard_problem,
-                                   max_tokens_for)
-from emcee.tts.registry import MLX_MODELS
-from emcee.tts.mlx_audio import PREFLIGHT_TEXT
+                                   max_tokens_for, text_units)
+from emcee.tts.registry import HIGGS_AUDIO_V3_4B_8BIT, MLX_MODELS
+from emcee.tts.mlx_audio import PREFLIGHT_MAX_TOKENS, PREFLIGHT_TEXT
 from emcee.tts.verify import transcript_problem
 
 CAL = MLX_MODELS[QWEN3_TTS_1_7B_BASE].calibration
@@ -165,6 +165,23 @@ def test_qwen_1_7b_calibration_is_pinned_exactly():
     }
 
 
-@pytest.mark.xfail(strict=True, reason="Higgs constants are provisional until plan Task 16")
 def test_no_registry_entry_is_provisional():
     assert not [n for n, m in MLX_MODELS.items() if m.provisional]
+
+
+def test_higgs_measured_constants():
+    # Measured at the defaults 0.7/0.95/40 on mlx-audio 0.6.10:
+    # docs/superpowers/2026-12-12-higgs-calibration.md.
+    entry = MLX_MODELS[HIGGS_AUDIO_V3_4B_8BIT]
+    assert dataclasses.asdict(entry.calibration) == {
+        "frame_rate_hz": 25.0, "cap_floor_s": 5.0, "cap_s_per_char": 0.10,
+        "max_floor_s": 2.0, "max_s_per_char": 0.10, "min_s_per_char": 0.035,
+        "min_slack_s": 0.5, "cap_margin_s": 1.0,
+    }
+    assert entry.provisional is False
+
+
+def test_preflight_cap_exceeds_the_higgs_guard_maximum():
+    cal = MLX_MODELS[HIGGS_AUDIO_V3_4B_8BIT].calibration
+    guard_max_s = cal.max_floor_s + cal.max_s_per_char * text_units(PREFLIGHT_TEXT) + cal.cap_margin_s
+    assert PREFLIGHT_MAX_TOKENS / cal.frame_rate_hz > guard_max_s

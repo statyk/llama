@@ -65,14 +65,17 @@ MLX_MODELS: dict[str, MlxModel] = {
         legacy_baseline=QWEN_LEGACY_BASELINE,
     ),
     HIGGS_AUDIO_V3_4B_8BIT: MlxModel(
-        # PROVISIONAL — replaced by measured constants in plan Task 16; do not air
+        # Measured at the defaults 0.7/0.95/40, mlx-audio 0.6.10, 8-bit model:
+        # docs/superpowers/2026-12-12-higgs-calibration.md. The reference
+        # setting 1.0/1.0/0 derived 0.08 for both s/char values (recorded in the
+        # doc, not shipped); swap them together with the sampling default.
         calibration=ModelCalibration(
-            frame_rate_hz=25.0, cap_floor_s=8.0, cap_s_per_char=0.12, max_floor_s=4.0,
-            max_s_per_char=0.12, min_s_per_char=0.03, min_slack_s=1.0, cap_margin_s=1.0),
+            frame_rate_hz=25.0, cap_floor_s=5.0, cap_s_per_char=0.10, max_floor_s=2.0,
+            max_s_per_char=0.10, min_s_per_char=0.035, min_slack_s=0.5, cap_margin_s=1.0),
         default_sampling=Sampling(0.7, 0.95, 40),
         no_limit={"top_p": 1.0, "top_k": 0},
         needs_path=True,
-        provisional=True,
+        provisional=False,
     ),
 }
 

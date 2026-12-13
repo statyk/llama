@@ -1,0 +1,3329 @@
+{
+ "date": "2026-12-12",
+ "model": "/Users/shawn/.mlx-audio/models/higgs-audio-v3-4b-8bit",
+ "sampling": {
+  "temperature": 0.7,
+  "top_k": 40,
+  "top_p": 0.95
+ },
+ "fixed_fields": {},
+ "frame_rate_hz": 25.0,
+ "stt_model": "mlx-community/whisper-large-v3-turbo-asr-fp16",
+ "stt_models": [
+  "mlx-community/whisper-large-v3-turbo-asr-fp16"
+ ],
+ "url": "http://127.0.0.1:8000",
+ "clips_dir": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults",
+ "text_source": {
+  "station_root": "/Volumes/media/lma-radio/delivered",
+  "manifests": 3719,
+  "with_dj_notes": 1359,
+  "without_dj_notes": 2360,
+  "skipped": [],
+  "used": "station-root dj_notes (set_intros + outro)",
+  "skipped_count": 0,
+  "texts": 3474,
+  "sentences_total": 41400,
+  "sentences_le_2_comparable_words": {
+   "count": 1,
+   "examples": [
+    "Some background first."
+   ]
+  }
+ },
+ "voices": [
+  {
+   "name": "phil_ex",
+   "clip": "/Users/shawn/tts-bakeoff/refs/phil_ex.wav",
+   "text": "It's the chemistry, basically. And the poetry that these guys bring to their music. It's like, we'll be playing along.",
+   "transcript": "evaluated"
+  },
+  {
+   "name": "monroe1",
+   "clip": "/Users/shawn/.emcee/samples/monroe1.wav",
+   "text": "I started in Asheville, North Carolina on WWNC and went from there to WFBC in Greenville, South Carolina, then moved to the Grand Ole Opry. To get to be on the Grand Ole Opry was great, man. To know that I could be on a station where everybody could hear it, you know, and know where I was at and they could hear it every Saturday night.",
+   "transcript": "stt-draft",
+   "draft": "/Users/shawn/tts-bakeoff/refs/monroe1.draft.txt"
+  },
+  {
+   "name": "kurt1",
+   "clip": "/Users/shawn/.emcee/samples/kurt1.wav",
+   "text": "When I was about fourth grade, I was living with my father in Montecino. And one of his friends, he was a bachelor. He was a freshman. He had just recently gotten divorced, and he was a bachelor. So one of his bachelor friends told him to get one of those subscriptions. And he didn't even open them up. He didn't even open up half the records that came. They were just sitting there, you know, in the plastic steel. And one day I opened them all up.",
+   "transcript": "stt-draft",
+   "draft": "/Users/shawn/tts-bakeoff/refs/kurt1.draft.txt"
+  },
+  {
+   "name": "troymcclure2",
+   "clip": "/Users/shawn/.emcee/samples/troymcclure2.wav",
+   "text": "The Simpsons began as the brainchild of cartoonist Matt Groening, the already famous creator of such comics as Damnation, Johnny Reb, and True Murder Stories. In 1987, Groening teamed up with award-winning producers James L. Brooks and Sam Simon. And what better place to premiere their creation than on the Tracy Ullman Show, the nation's showcase for psychiatrist jokes and musical comedy numbers.",
+   "transcript": "stt-draft",
+   "draft": "/Users/shawn/tts-bakeoff/refs/troymcclure2.draft.txt"
+  },
+  {
+   "name": "billgraham2",
+   "clip": "/Users/shawn/.emcee/samples/billgraham2.wav",
+   "text": "Now, did I sometimes do it on the second time or the third time instead of the 73rd? Yeah, because just before the window broke, somebody else tried to crash in, a musician is late and whatnot. So I'm not sitting here in defense of my puritanical instincts. But you're in this business day in and day out for this amount of time. You get to know lines, you get to know shtick, you get to know what works with the bikers coming or the group being late or a group being so much like that. You got to talk the second act into opening the show, being mad at the opening act.",
+   "transcript": "stt-draft",
+   "draft": "/Users/shawn/tts-bakeoff/refs/billgraham2.draft.txt"
+  }
+ ],
+ "skipped_voices": [],
+ "plan": [
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "Here is Morning Dew."
+  },
+  {
+   "kind": "sentence",
+   "voice": "monroe1",
+   "text": "That Turtle Blues stays with me."
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "You're with One More from the Archive."
+  },
+  {
+   "kind": "sentence",
+   "voice": "kurt1",
+   "text": "This time they were carrying something new."
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "We opened with Squadlive and went into The Dump."
+  },
+  {
+   "kind": "sentence",
+   "voice": "troymcclure2",
+   "text": "Fire On The Mountain and Not Fade Away close it out."
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "This run ends with Untitled, so stay put after that one."
+  },
+  {
+   "kind": "sentence",
+   "voice": "billgraham2",
+   "text": "Four of these songs hadn't been put on a record yet, though."
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "The night belonged to the core band, with no guests on the bill."
+  },
+  {
+   "kind": "sentence",
+   "voice": "monroe1",
+   "text": "West LA Fadeaway comes third, sung in the same city it's named for."
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "Good evening, brothers and sisters, and welcome to Here Comes the Funk."
+  },
+  {
+   "kind": "sentence",
+   "voice": "kurt1",
+   "text": "Luther Dickinson comes out and stretches I Want More past fifteen minutes."
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "This is an audience recording, Ficca's transfer from a Beyer M160 microphone."
+  },
+  {
+   "kind": "sentence",
+   "voice": "troymcclure2",
+   "text": "Bruce Hampton and Bobby Lee Rodgers of the Codetalkers have come up to join them."
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "This first night got nothing official at all, so it falls to the tapers, and to us."
+  },
+  {
+   "kind": "sentence",
+   "voice": "billgraham2",
+   "text": "The second set opens with Help on the Way into slipknot, and on into Franklin's Tower."
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "They sent the class home with Bad Taste Of Your Stuff, a song from Work Done on Premises."
+  },
+  {
+   "kind": "sentence",
+   "voice": "monroe1",
+   "text": "The Dinosaurs were five guys who had already played in bands people wrote whole books about."
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "The encore ran five songs, starting with World of Hurt and passing through Goddamn Lonely Love."
+  },
+  {
+   "kind": "sentence",
+   "voice": "kurt1",
+   "text": "So thanks to Greg, to the volunteers at KDHX, and to David Lowery for doing his own station plug."
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "After a short introduction, the Grateful Dead take the stage at Winterland for the last set of 1971."
+  },
+  {
+   "kind": "sentence",
+   "voice": "troymcclure2",
+   "text": "No marketing department on earth would sit a rock band in chairs two days before the record comes out."
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "That was Tortoise in Chicago, at the Empty Bottle on February 12, 2011, and you're listening to All Ages."
+  },
+  {
+   "kind": "sentence",
+   "voice": "billgraham2",
+   "text": "The low end sits heavy on that tape, but there aren't many Buckethead audience recordings that sound better."
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "That was the Radiators, Sunday, April 11, 2004, at the home of Karl and Chris Bremer in Stillwater, Minnesota."
+  },
+  {
+   "kind": "sentence",
+   "voice": "monroe1",
+   "text": "The way the story goes, they'd simply run out of rehearsed songs, so they played the one everybody already knew."
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "I'm Professor Chapman, and there are plenty more reels in the vault, so come back for another one from the archive."
+  },
+  {
+   "kind": "sentence",
+   "voice": "kurt1",
+   "text": "Ten of these songs weren't in the October set, and the Led Zeppelin and Rolling Stones covers from the fall are gone."
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "What surfaces from that jam is Stronger Than Dirt Or Milkin' The Turkey, though the theme is only loosely sketched here."
+  },
+  {
+   "kind": "sentence",
+   "voice": "troymcclure2",
+   "text": "Shugaree opens out into a small universe of its own, and Dancing In The Streets drifts off toward the same distant reaches."
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "Next to him sat Bruce Hornsby, mostly at a grand piano, so the Grateful Dead in Denver were a band with two keyboard players."
+  },
+  {
+   "kind": "sentence",
+   "voice": "billgraham2",
+   "text": "Kam-Ma-Lay, Freddie's Dead, that Henson tune and the closing number don't turn up on any of the other recordings from that week."
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "The Sleeping Dogs trip went out through Your Time is Gonna Come and came back around again, a dozen minutes before it was through."
+  },
+  {
+   "kind": "sentence",
+   "voice": "monroe1",
+   "text": "The whole set leans a little funky, with a good mix of originals and covers, and early on you'll get a great version of Honky Tonkin."
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "Near the end sit Lost Sailor and Saint Of Circumstance, the pairing from Go to Heaven, an album the band put out earlier that same year."
+  },
+  {
+   "kind": "sentence",
+   "voice": "kurt1",
+   "text": "Andy Goessling moves between guitar, banjo, dobro and saxophones, and Eric Waldman, from a band called Natural Breakdown, sits in on keys."
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "Their reasoning was that it bridges two things: the careful studio sound of Aoxomoxoa, and the long, open improvisations that came afterward."
+  },
+  {
+   "kind": "sentence",
+   "voice": "troymcclure2",
+   "text": "Leon was gone a little over a year later, in 2016, and the film made from this weekend, which came out in 2021, was the last one he appeared in."
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "There was Broonzy's Southern Flood Blues, about nine minutes of high water, then Johnny Ace Is Dead and Dry River, which both went past ten minutes."
+  },
+  {
+   "kind": "sentence",
+   "voice": "billgraham2",
+   "text": "That was the Infamous Stringdusters, November 7, 2009, on stage at Mexicali Live in Teaneck, New Jersey, and you've been listening to Bluegrass Valley."
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "The second set closed on 10 Degrees And Getting Colder rolling into a near seventeen-minute Turmoil and Tinfoil, and then they came back out for one more."
+  },
+  {
+   "kind": "sentence",
+   "voice": "monroe1",
+   "text": "The second set begins with I Need a Miracle into Bertha into Good Lovin', and there's a tape flip during Good Lovin', so the audio jumps there. Loser follows."
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "That was Cracker, recorded on July 30, 2011, at Natty Greene's in Greensboro, North Carolina, on the night the brewery turned seven and let everybody in for free."
+  },
+  {
+   "kind": "sentence",
+   "voice": "kurt1",
+   "text": "The Drams were announced to open at the Phoenix in Toronto the very next night, and Buffalo came after that, so the bunker got its one Tuesday and the tour rolled on."
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "U.S. Blues made the obvious wave of the flag, and then (I Can't Get No) Satisfaction gave the newcomers a tune they already knew, something to carry home down the freeway."
+  },
+  {
+   "kind": "sentence",
+   "voice": "troymcclure2",
+   "text": "The second set opens with US Blues and then turns to Fountains Of Wood, another of the songs Mickey and Robert Hunter wrote for this group, before moving on into Next Dimension."
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "The second set runs about twenty minutes, and it opens with Dark Hollow, the one performance folks who've heard this tape keep coming back to, with the mandolin and banjo running fast."
+  },
+  {
+   "kind": "sentence",
+   "voice": "billgraham2",
+   "text": "Before that he stretched Just Don't Let The Devil Take Your Mind out close to seven minutes, the longest stretch of the set, and took a turn through the Dead's Friend Of The Devil along the way."
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "The hardest working credit of the night goes to the taper who goes by KLowe, who set up dead center about thirty feet back from the stage with a pair of Schoeps microphones and caught every ounce of that thump."
+  },
+  {
+   "kind": "sentence",
+   "voice": "monroe1",
+   "text": "You've been hearing the Yonder Mountain String Band at The Library in Oxford, Mississippi, on February 15, 2006, and they sent that crowd home with a single encore, \"Let Me Fall.\"\n\nWhat a run that second set turned out to be, starting with \"Death Trip\" and the long ride from \"Girlfriend\" into \"Ten.\" It went all the way to that \"On the run\" sandwich with \"Kentucky Mandolin\" tucked in the middle."
+  },
+  {
+   "kind": "segment",
+   "voice": "phil_ex",
+   "text": "That was John Darnielle on his own with Going to Kansas, part of the Mountain Goats' second night in Millvale, May 8, 2019. One person and one song in a room that big still feels a little like a basement show, and that's a compliment.\n\nFor the next one the lineup changes again, as Peter Hughes comes out to join him for Cheshire County. At around two minutes it's the shortest song of the night, so don't wander off to the fridge. It's one last duo before the rest of the band comes back, and this is All Ages."
+  },
+  {
+   "kind": "segment",
+   "voice": "phil_ex",
+   "text": "You're listening to Ryan Adams and the Cardinals, recorded at the Landmark Theatre in Syracuse on September 26, 2008. That first set went out on Freeway to the Canyon, Neal Casal's song, and it's a tune built for a long drive with nowhere in particular to be. Before that, Fix It and Go Easy got their turn a month ahead of the record.\n\nThe second set opens with another new one, Crossed Out Name, and Like Yesterday comes along a little later. Somewhere in the middle sits Wonderwall, the Oasis song, played about two and a half weeks after the Cardinals finished opening for Oasis. Call it a thank-you note, or call it a fellow getting the last word.\n\nNeal Casal gets a second song in with You Don't See Me Crying, and Peaceful Valley stretches out to nearly nine minutes. One fan who was in the seats went home talking about the guitar playing on that one. First comes Crossed Out Name, from the second set in Syracuse."
+  },
+  {
+   "kind": "segment",
+   "voice": "phil_ex",
+   "text": "That was Peace Of Mind closing out the second set. The whole run, from Cuckoo's Nest through Goodbye Blue Sky and back again, went about twenty three minutes without the band ever setting it down.\n\nThen they came back out for two more. At the End of the Day came first, and they sent the folks home with Going Where They Do Not Know My Name, a tune credited to Danny Barnes.\n\nOver the course of that night, an old mountain song like Shady Grove sat in the same set as a Beatles number and a Pink Floyd number, and the band played each one on its own terms. An old-time man like me can follow them a long way down that road.\n\nOne fellow in the crowd had seen this band more than a dozen times, and he put this show up in the top few. Somebody else remembered Jeff Austin having to ask folks not to throw things at the band, though nobody wrote down what was flying.\n\nThat was Yonder Mountain String Band, recorded October 19, 2006, at the State Theater in Kalamazoo, Michigan. This soundboard recording was taped by Phil Stiff on a Sony DAT recorder, and we're obliged to him for it.\n\nI'm Uncle Pen, and you've been listening to Bluegrass Valley. Come on back and sit a spell with me for another show."
+  }
+ ],
+ "units": [
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "Here is Morning Dew.",
+   "chars": 20,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/000-sentence-phil_ex.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "Here is Morning Dew.",
+     "words": 4,
+     "found": 4,
+     "missing": 0,
+     "extra": 0,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 5.19
+    }
+   },
+   "wall_s": 6.4,
+   "seconds": 1.68,
+   "render_status": "ok",
+   "transcript": "Here is Morning Dew.",
+   "words": 4,
+   "missing": 0,
+   "extra": 0,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 0,
+   "spc_ratio": 1.426,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "monroe1",
+   "text": "That Turtle Blues stays with me.",
+   "chars": 32,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/001-sentence-monroe1.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "That turtle blue stays with me.",
+     "words": 6,
+     "found": 5,
+     "missing": 1,
+     "extra": 0,
+     "recall": 0.833,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [
+      "blues"
+     ],
+     "extra_words": [
+      "blue"
+     ],
+     "wall_s": 0.8
+    }
+   },
+   "wall_s": 4.9,
+   "seconds": 1.8,
+   "render_status": "ok",
+   "transcript": "That turtle blue stays with me.",
+   "words": 6,
+   "missing": 1,
+   "extra": 0,
+   "recall": 0.833,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 1,
+   "spc_ratio": 1.0,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "You're with One More from the Archive.",
+   "chars": 38,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/002-sentence-phil_ex.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "You're with one more from the archive.",
+     "words": 6,
+     "found": 6,
+     "missing": 0,
+     "extra": 0,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.81
+    }
+   },
+   "wall_s": 3.7,
+   "seconds": 2.04,
+   "render_status": "ok",
+   "transcript": "You're with one more from the archive.",
+   "words": 6,
+   "missing": 0,
+   "extra": 0,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 2,
+   "spc_ratio": 0.911,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "kurt1",
+   "text": "This time they were carrying something new.",
+   "chars": 43,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/003-sentence-kurt1.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "This time they were carrying something new.",
+     "words": 7,
+     "found": 7,
+     "missing": 0,
+     "extra": 0,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.8
+    }
+   },
+   "wall_s": 5.4,
+   "seconds": 1.88,
+   "render_status": "ok",
+   "transcript": "This time they were carrying something new.",
+   "words": 7,
+   "missing": 0,
+   "extra": 0,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 3,
+   "spc_ratio": 0.713,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "We opened with Squadlive and went into The Dump.",
+   "chars": 48,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/004-sentence-phil_ex.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "We opened with Squad Live and went into the dump.",
+     "words": 9,
+     "found": 9,
+     "missing": 0,
+     "extra": 1,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.82
+    }
+   },
+   "wall_s": 5.2,
+   "seconds": 3.32,
+   "render_status": "ok",
+   "transcript": "We opened with Squad Live and went into the dump.",
+   "words": 9,
+   "missing": 0,
+   "extra": 1,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 4,
+   "spc_ratio": 1.174,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "troymcclure2",
+   "text": "Fire On The Mountain and Not Fade Away close it out.",
+   "chars": 52,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/005-sentence-troymcclure2.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "Fire on the mountain and not fade away. Close it out.",
+     "words": 11,
+     "found": 11,
+     "missing": 0,
+     "extra": 0,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.84
+    }
+   },
+   "wall_s": 7.7,
+   "seconds": 4.2,
+   "render_status": "ok",
+   "transcript": "Fire on the mountain and not fade away. Close it out.",
+   "words": 11,
+   "missing": 0,
+   "extra": 0,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 5,
+   "spc_ratio": 1.271,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "This run ends with Untitled, so stay put after that one.",
+   "chars": 56,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/006-sentence-phil_ex.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "This run ends with Untitled, so stay put after that one.",
+     "words": 10,
+     "found": 10,
+     "missing": 0,
+     "extra": 0,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.83
+    }
+   },
+   "wall_s": 4.7,
+   "seconds": 3.0,
+   "render_status": "ok",
+   "transcript": "This run ends with Untitled, so stay put after that one.",
+   "words": 10,
+   "missing": 0,
+   "extra": 0,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 6,
+   "spc_ratio": 0.909,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "billgraham2",
+   "text": "Four of these songs hadn't been put on a record yet, though.",
+   "chars": 60,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/007-sentence-billgraham2.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "Four of these songs hadn't been put on a record yet though.",
+     "words": 11,
+     "found": 11,
+     "missing": 0,
+     "extra": 0,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.83
+    }
+   },
+   "wall_s": 6.4,
+   "seconds": 2.76,
+   "render_status": "ok",
+   "transcript": "Four of these songs hadn't been put on a record yet though.",
+   "words": 11,
+   "missing": 0,
+   "extra": 0,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 7,
+   "spc_ratio": 0.896,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "The night belonged to the core band, with no guests on the bill.",
+   "chars": 64,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/008-sentence-phil_ex.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "The night belonged to the core band with no guests on the bill.",
+     "words": 13,
+     "found": 13,
+     "missing": 0,
+     "extra": 0,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.83
+    }
+   },
+   "wall_s": 5.2,
+   "seconds": 3.44,
+   "render_status": "ok",
+   "transcript": "The night belonged to the core band with no guests on the bill.",
+   "words": 13,
+   "missing": 0,
+   "extra": 0,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 8,
+   "spc_ratio": 0.912,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "monroe1",
+   "text": "West LA Fadeaway comes third, sung in the same city it's named for.",
+   "chars": 67,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/009-sentence-monroe1.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "West LA fadeaway comes third, sung in the same city it's named for.",
+     "words": 12,
+     "found": 12,
+     "missing": 0,
+     "extra": 0,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.84
+    }
+   },
+   "wall_s": 7.1,
+   "seconds": 4.28,
+   "render_status": "ok",
+   "transcript": "West LA fadeaway comes third, sung in the same city it's named for.",
+   "words": 12,
+   "missing": 0,
+   "extra": 0,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 9,
+   "spc_ratio": 1.136,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "Good evening, brothers and sisters, and welcome to Here Comes the Funk.",
+   "chars": 71,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/010-sentence-phil_ex.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "Good evening, brothers and sisters, and welcome to Here Comes the Funk.",
+     "words": 12,
+     "found": 12,
+     "missing": 0,
+     "extra": 0,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.83
+    }
+   },
+   "wall_s": 4.6,
+   "seconds": 2.96,
+   "render_status": "ok",
+   "transcript": "Good evening, brothers and sisters, and welcome to Here Comes the Funk.",
+   "words": 12,
+   "missing": 0,
+   "extra": 0,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 10,
+   "spc_ratio": 0.708,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "kurt1",
+   "text": "Luther Dickinson comes out and stretches I Want More past fifteen minutes.",
+   "chars": 74,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/011-sentence-kurt1.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "Luther Dickinson comes out and stretches, I want more, past 15 minutes.",
+     "words": 11,
+     "found": 11,
+     "missing": 0,
+     "extra": 0,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.84
+    }
+   },
+   "wall_s": 7.8,
+   "seconds": 4.6,
+   "render_status": "ok",
+   "transcript": "Luther Dickinson comes out and stretches, I want more, past 15 minutes.",
+   "words": 11,
+   "missing": 0,
+   "extra": 0,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 11,
+   "spc_ratio": 1.014,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "This is an audience recording, Ficca's transfer from a Beyer M160 microphone.",
+   "chars": 77,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/012-sentence-phil_ex.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "This is an audience recording, Ficka's transfer from a Bayer M160 microphone.",
+     "words": 11,
+     "found": 9,
+     "missing": 2,
+     "extra": 0,
+     "recall": 0.818,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [
+      "beyer",
+      "ficcas"
+     ],
+     "extra_words": [
+      "bayer",
+      "fickas"
+     ],
+     "wall_s": 0.88
+    }
+   },
+   "wall_s": 7.8,
+   "seconds": 5.84,
+   "render_status": "ok",
+   "transcript": "This is an audience recording, Ficka's transfer from a Bayer M160 microphone.",
+   "words": 11,
+   "missing": 2,
+   "extra": 0,
+   "recall": 0.818,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 12,
+   "spc_ratio": 1.287,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "troymcclure2",
+   "text": "Bruce Hampton and Bobby Lee Rodgers of the Codetalkers have come up to join them.",
+   "chars": 81,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/013-sentence-troymcclure2.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "Bruce Hampton and Bobby Lee Rogers of the Code Talkers have come up to join them.",
+     "words": 15,
+     "found": 14,
+     "missing": 1,
+     "extra": 1,
+     "recall": 0.933,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [
+      "rodgers"
+     ],
+     "extra_words": [
+      "rogers"
+     ],
+     "wall_s": 0.85
+    }
+   },
+   "wall_s": 8.3,
+   "seconds": 4.84,
+   "render_status": "ok",
+   "transcript": "Bruce Hampton and Bobby Lee Rogers of the Code Talkers have come up to join them.",
+   "words": 15,
+   "missing": 1,
+   "extra": 1,
+   "recall": 0.933,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 13,
+   "spc_ratio": 0.94,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "This first night got nothing official at all, so it falls to the tapers, and to us.",
+   "chars": 83,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/014-sentence-phil_ex.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "This first night got nothing official at all, so it falls to the tapers, and to us.",
+     "words": 16,
+     "found": 16,
+     "missing": 0,
+     "extra": 0,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.86
+    }
+   },
+   "wall_s": 7.0,
+   "seconds": 5.16,
+   "render_status": "ok",
+   "transcript": "This first night got nothing official at all, so it falls to the tapers, and to us.",
+   "words": 16,
+   "missing": 0,
+   "extra": 0,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 14,
+   "spc_ratio": 1.055,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "billgraham2",
+   "text": "The second set opens with Help on the Way into slipknot, and on into Franklin's Tower.",
+   "chars": 86,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/015-sentence-billgraham2.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "The second set opens with help on the way into Slipknot and on into Franklin's Tower.",
+     "words": 15,
+     "found": 15,
+     "missing": 0,
+     "extra": 0,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.86
+    }
+   },
+   "wall_s": 9.0,
+   "seconds": 4.72,
+   "render_status": "ok",
+   "transcript": "The second set opens with help on the way into Slipknot and on into Franklin's Tower.",
+   "words": 15,
+   "missing": 0,
+   "extra": 0,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 15,
+   "spc_ratio": 1.069,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "They sent the class home with Bad Taste Of Your Stuff, a song from Work Done on Premises.",
+   "chars": 89,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/016-sentence-phil_ex.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "He sent the class home with Bad Taste of Your Stuff, a song from work done on premises.",
+     "words": 18,
+     "found": 17,
+     "missing": 1,
+     "extra": 0,
+     "recall": 0.944,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [
+      "they"
+     ],
+     "extra_words": [
+      "he"
+     ],
+     "wall_s": 0.86
+    }
+   },
+   "wall_s": 7.0,
+   "seconds": 5.04,
+   "render_status": "ok",
+   "transcript": "He sent the class home with Bad Taste of Your Stuff, a song from work done on premises.",
+   "words": 18,
+   "missing": 1,
+   "extra": 0,
+   "recall": 0.944,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 16,
+   "spc_ratio": 0.961,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "monroe1",
+   "text": "The Dinosaurs were five guys who had already played in bands people wrote whole books about.",
+   "chars": 92,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/017-sentence-monroe1.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "The dinosaurs were five guys who had already played in bands people wrote whole books about.",
+     "words": 15,
+     "found": 15,
+     "missing": 0,
+     "extra": 0,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.84
+    }
+   },
+   "wall_s": 7.1,
+   "seconds": 4.28,
+   "render_status": "ok",
+   "transcript": "The dinosaurs were five guys who had already played in bands people wrote whole books about.",
+   "words": 15,
+   "missing": 0,
+   "extra": 0,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 17,
+   "spc_ratio": 0.827,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "The encore ran five songs, starting with World of Hurt and passing through Goddamn Lonely Love.",
+   "chars": 95,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/018-sentence-phil_ex.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "The encore ran five songs, starting with World of Hurt and Passing Through Goddamn Lonely Love.",
+     "words": 15,
+     "found": 15,
+     "missing": 0,
+     "extra": 0,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.87
+    }
+   },
+   "wall_s": 9.1,
+   "seconds": 7.08,
+   "render_status": "ok",
+   "transcript": "The encore ran five songs, starting with World of Hurt and Passing Through Goddamn Lonely Love.",
+   "words": 15,
+   "missing": 0,
+   "extra": 0,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 18,
+   "spc_ratio": 1.265,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "kurt1",
+   "text": "So thanks to Greg, to the volunteers at KDHX, and to David Lowery for doing his own station plug.",
+   "chars": 97,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/019-sentence-kurt1.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "So thanks to Greg, to the volunteers at KDHX, and to David Lowery for doing his own station plug.",
+     "words": 19,
+     "found": 19,
+     "missing": 0,
+     "extra": 0,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.88
+    }
+   },
+   "wall_s": 10.2,
+   "seconds": 6.76,
+   "render_status": "ok",
+   "transcript": "So thanks to Greg, to the volunteers at KDHX, and to David Lowery for doing his own station plug.",
+   "words": 19,
+   "missing": 0,
+   "extra": 0,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 19,
+   "spc_ratio": 1.136,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "After a short introduction, the Grateful Dead take the stage at Winterland for the last set of 1971.",
+   "chars": 100,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/020-sentence-phil_ex.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "After a short introduction, The Grateful Dead take the stage at Winterland for the last set of 1971.",
+     "words": 17,
+     "found": 17,
+     "missing": 0,
+     "extra": 0,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.87
+    }
+   },
+   "wall_s": 7.9,
+   "seconds": 5.88,
+   "render_status": "ok",
+   "transcript": "After a short introduction, The Grateful Dead take the stage at Winterland for the last set of 1971.",
+   "words": 17,
+   "missing": 0,
+   "extra": 0,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 20,
+   "spc_ratio": 0.998,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "troymcclure2",
+   "text": "No marketing department on earth would sit a rock band in chairs two days before the record comes out.",
+   "chars": 102,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/021-sentence-troymcclure2.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "No marketing department on earth would sit a rock band in chairs two days before the record comes out.",
+     "words": 18,
+     "found": 18,
+     "missing": 0,
+     "extra": 0,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.86
+    }
+   },
+   "wall_s": 9.8,
+   "seconds": 6.16,
+   "render_status": "ok",
+   "transcript": "No marketing department on earth would sit a rock band in chairs two days before the record comes out.",
+   "words": 18,
+   "missing": 0,
+   "extra": 0,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 21,
+   "spc_ratio": 0.95,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "That was Tortoise in Chicago, at the Empty Bottle on February 12, 2011, and you're listening to All Ages.",
+   "chars": 105,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/022-sentence-phil_ex.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "That was Tortoise in Chicago at the Empty Bottle on February 12, 2011, and you're listening to All Ages.",
+     "words": 17,
+     "found": 17,
+     "missing": 0,
+     "extra": 0,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.89
+    }
+   },
+   "wall_s": 8.3,
+   "seconds": 6.2,
+   "render_status": "ok",
+   "transcript": "That was Tortoise in Chicago at the Empty Bottle on February 12, 2011, and you're listening to All Ages.",
+   "words": 17,
+   "missing": 0,
+   "extra": 0,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 22,
+   "spc_ratio": 1.002,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "billgraham2",
+   "text": "The low end sits heavy on that tape, but there aren't many Buckethead audience recordings that sound better.",
+   "chars": 108,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/023-sentence-billgraham2.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "The low end sits heavy on that tape, but there aren't many buckethead audience recordings that sound better.",
+     "words": 18,
+     "found": 18,
+     "missing": 0,
+     "extra": 0,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.87
+    }
+   },
+   "wall_s": 10.2,
+   "seconds": 6.0,
+   "render_status": "ok",
+   "transcript": "The low end sits heavy on that tape, but there aren't many buckethead audience recordings that sound better.",
+   "words": 18,
+   "missing": 0,
+   "extra": 0,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 23,
+   "spc_ratio": 1.082,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "That was the Radiators, Sunday, April 11, 2004, at the home of Karl and Chris Bremer in Stillwater, Minnesota.",
+   "chars": 110,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/024-sentence-phil_ex.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "That was the Radiators, Sunday, April 11th, 2004, at the home of Carl and Chris Bremer in Stillwater, Minnesota.",
+     "words": 17,
+     "found": 16,
+     "missing": 1,
+     "extra": 0,
+     "recall": 0.941,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [
+      "karl"
+     ],
+     "extra_words": [
+      "carl"
+     ],
+     "wall_s": 0.91
+    }
+   },
+   "wall_s": 12.7,
+   "seconds": 10.24,
+   "render_status": "ok",
+   "transcript": "That was the Radiators, Sunday, April 11th, 2004, at the home of Carl and Chris Bremer in Stillwater, Minnesota.",
+   "words": 17,
+   "missing": 1,
+   "extra": 0,
+   "recall": 0.941,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 24,
+   "spc_ratio": 1.58,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [
+    "1.58x its voice's median s/char"
+   ],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "monroe1",
+   "text": "The way the story goes, they'd simply run out of rehearsed songs, so they played the one everybody already knew.",
+   "chars": 112,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/025-sentence-monroe1.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "The way the story goes, they'd simply run out of rehearsed songs, so they played the one everybody already knew.",
+     "words": 19,
+     "found": 19,
+     "missing": 0,
+     "extra": 0,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.87
+    }
+   },
+   "wall_s": 8.7,
+   "seconds": 5.64,
+   "render_status": "ok",
+   "transcript": "The way the story goes, they'd simply run out of rehearsed songs, so they played the one everybody already knew.",
+   "words": 19,
+   "missing": 0,
+   "extra": 0,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 25,
+   "spc_ratio": 0.895,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "I'm Professor Chapman, and there are plenty more reels in the vault, so come back for another one from the archive.",
+   "chars": 115,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/026-sentence-phil_ex.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "I'm Professor Chapman and there are plenty more reels in the vault so come back for another one from the archive.",
+     "words": 20,
+     "found": 20,
+     "missing": 0,
+     "extra": 0,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.88
+    }
+   },
+   "wall_s": 7.6,
+   "seconds": 5.56,
+   "render_status": "ok",
+   "transcript": "I'm Professor Chapman and there are plenty more reels in the vault so come back for another one from the archive.",
+   "words": 20,
+   "missing": 0,
+   "extra": 0,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 26,
+   "spc_ratio": 0.821,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "kurt1",
+   "text": "Ten of these songs weren't in the October set, and the Led Zeppelin and Rolling Stones covers from the fall are gone.",
+   "chars": 117,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/027-sentence-kurt1.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "Ten of these songs weren't in the October set, and the Led Zeppelin and Rolling Stones covers from The Fall are gone.",
+     "words": 21,
+     "found": 21,
+     "missing": 0,
+     "extra": 0,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.89
+    }
+   },
+   "wall_s": 9.6,
+   "seconds": 6.08,
+   "render_status": "ok",
+   "transcript": "Ten of these songs weren't in the October set, and the Led Zeppelin and Rolling Stones covers from The Fall are gone.",
+   "words": 21,
+   "missing": 0,
+   "extra": 0,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 27,
+   "spc_ratio": 0.847,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "What surfaces from that jam is Stronger Than Dirt Or Milkin' The Turkey, though the theme is only loosely sketched here.",
+   "chars": 120,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/028-sentence-phil_ex.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "What surfaces from that jam is stronger than dirt or milk in the turkey, though the theme is only loosely sketched here.",
+     "words": 21,
+     "found": 21,
+     "missing": 0,
+     "extra": 1,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.88
+    }
+   },
+   "wall_s": 9.2,
+   "seconds": 7.04,
+   "render_status": "ok",
+   "transcript": "What surfaces from that jam is stronger than dirt or milk in the turkey, though the theme is only loosely sketched here.",
+   "words": 21,
+   "missing": 0,
+   "extra": 1,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 28,
+   "spc_ratio": 0.996,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "troymcclure2",
+   "text": "Shugaree opens out into a small universe of its own, and Dancing In The Streets drifts off toward the same distant reaches.",
+   "chars": 123,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/029-sentence-troymcclure2.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "Sugary opens out into a small universe of its own, and dancing in the streets drifts off toward the same distant reaches.",
+     "words": 22,
+     "found": 21,
+     "missing": 1,
+     "extra": 0,
+     "recall": 0.955,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [
+      "shugaree"
+     ],
+     "extra_words": [
+      "sugary"
+     ],
+     "wall_s": 0.89
+    }
+   },
+   "wall_s": 11.5,
+   "seconds": 7.8,
+   "render_status": "ok",
+   "transcript": "Sugary opens out into a small universe of its own, and dancing in the streets drifts off toward the same distant reaches.",
+   "words": 22,
+   "missing": 1,
+   "extra": 0,
+   "recall": 0.955,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 29,
+   "spc_ratio": 0.998,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "Next to him sat Bruce Hornsby, mostly at a grand piano, so the Grateful Dead in Denver were a band with two keyboard players.",
+   "chars": 125,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/030-sentence-phil_ex.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "Next to him sat Bruce Hornsby, mostly at a grand piano, so the Grateful Dead in Denver were a band with two keyboard players.",
+     "words": 23,
+     "found": 23,
+     "missing": 0,
+     "extra": 0,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.91
+    }
+   },
+   "wall_s": 9.4,
+   "seconds": 7.24,
+   "render_status": "ok",
+   "transcript": "Next to him sat Bruce Hornsby, mostly at a grand piano, so the Grateful Dead in Denver were a band with two keyboard players.",
+   "words": 23,
+   "missing": 0,
+   "extra": 0,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 30,
+   "spc_ratio": 0.983,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "billgraham2",
+   "text": "Kam-Ma-Lay, Freddie's Dead, that Henson tune and the closing number don't turn up on any of the other recordings from that week.",
+   "chars": 128,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/031-sentence-billgraham2.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "Kamale, Freddie's Dead, that Henson tune and the closing number don't turn up on any of the other recordings from that week.",
+     "words": 24,
+     "found": 21,
+     "missing": 3,
+     "extra": -2,
+     "recall": 0.875,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [
+      "kam",
+      "lay",
+      "ma"
+     ],
+     "extra_words": [
+      "kamale"
+     ],
+     "wall_s": 0.9
+    }
+   },
+   "wall_s": 10.4,
+   "seconds": 6.12,
+   "render_status": "ok",
+   "transcript": "Kamale, Freddie's Dead, that Henson tune and the closing number don't turn up on any of the other recordings from that week.",
+   "words": 24,
+   "missing": 3,
+   "extra": -2,
+   "recall": 0.875,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 31,
+   "spc_ratio": 0.931,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "The Sleeping Dogs trip went out through Your Time is Gonna Come and came back around again, a dozen minutes before it was through.",
+   "chars": 130,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/032-sentence-phil_ex.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "The sleeping dogs trip went out through Your Time Is Gonna Come and came back around again, a dozen minutes before it was through.",
+     "words": 24,
+     "found": 24,
+     "missing": 0,
+     "extra": 0,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.89
+    }
+   },
+   "wall_s": 8.4,
+   "seconds": 6.36,
+   "render_status": "ok",
+   "transcript": "The sleeping dogs trip went out through Your Time Is Gonna Come and came back around again, a dozen minutes before it was through.",
+   "words": 24,
+   "missing": 0,
+   "extra": 0,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 32,
+   "spc_ratio": 0.83,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "monroe1",
+   "text": "The whole set leans a little funky, with a good mix of originals and covers, and early on you'll get a great version of Honky Tonkin.",
+   "chars": 133,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/033-sentence-monroe1.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "The whole set leans a little funky with a good mix of originals and covers and early on you'll get a great version of honky tonkin.",
+     "words": 26,
+     "found": 26,
+     "missing": 0,
+     "extra": 0,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.91
+    }
+   },
+   "wall_s": 10.3,
+   "seconds": 7.12,
+   "render_status": "ok",
+   "transcript": "The whole set leans a little funky with a good mix of originals and covers and early on you'll get a great version of honky tonkin.",
+   "words": 26,
+   "missing": 0,
+   "extra": 0,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 33,
+   "spc_ratio": 0.952,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "Near the end sit Lost Sailor and Saint Of Circumstance, the pairing from Go to Heaven, an album the band put out earlier that same year.",
+   "chars": 136,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/034-sentence-phil_ex.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "Near the end sit Lost Sailor and Saint of Circumstance, the pairing from Go to Heaven, an album the band put out earlier that same year.",
+     "words": 26,
+     "found": 26,
+     "missing": 0,
+     "extra": 0,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.92
+    }
+   },
+   "wall_s": 10.7,
+   "seconds": 8.52,
+   "render_status": "ok",
+   "transcript": "Near the end sit Lost Sailor and Saint of Circumstance, the pairing from Go to Heaven, an album the band put out earlier that same year.",
+   "words": 26,
+   "missing": 0,
+   "extra": 0,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 34,
+   "spc_ratio": 1.063,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "kurt1",
+   "text": "Andy Goessling moves between guitar, banjo, dobro and saxophones, and Eric Waldman, from a band called Natural Breakdown, sits in on keys.",
+   "chars": 138,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/035-sentence-kurt1.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "Indy Ghostling moves between guitar, banjo, dobro, and saxophones, and Eric Waldman from a band called Natural Breakdown sits in on keys.",
+     "words": 22,
+     "found": 20,
+     "missing": 2,
+     "extra": 0,
+     "recall": 0.909,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [
+      "andy",
+      "goessling"
+     ],
+     "extra_words": [
+      "ghostling",
+      "indy"
+     ],
+     "wall_s": 0.93
+    }
+   },
+   "wall_s": 13.7,
+   "seconds": 9.88,
+   "render_status": "ok",
+   "transcript": "Indy Ghostling moves between guitar, banjo, dobro, and saxophones, and Eric Waldman from a band called Natural Breakdown sits in on keys.",
+   "words": 22,
+   "missing": 2,
+   "extra": 0,
+   "recall": 0.909,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 35,
+   "spc_ratio": 1.168,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "Their reasoning was that it bridges two things: the careful studio sound of Aoxomoxoa, and the long, open improvisations that came afterward.",
+   "chars": 141,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/036-sentence-phil_ex.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "Their reasoning was that it bridges two things, the careful studio sound of Aoxamuxoa and the long open improvisations that came afterward.",
+     "words": 21,
+     "found": 20,
+     "missing": 1,
+     "extra": 0,
+     "recall": 0.952,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [
+      "aoxomoxoa"
+     ],
+     "extra_words": [
+      "aoxamuxoa"
+     ],
+     "wall_s": 0.9
+    }
+   },
+   "wall_s": 11.0,
+   "seconds": 8.72,
+   "render_status": "ok",
+   "transcript": "Their reasoning was that it bridges two things, the careful studio sound of Aoxamuxoa and the long open improvisations that came afterward.",
+   "words": 21,
+   "missing": 1,
+   "extra": 0,
+   "recall": 0.952,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 36,
+   "spc_ratio": 1.05,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "troymcclure2",
+   "text": "Leon was gone a little over a year later, in 2016, and the film made from this weekend, which came out in 2021, was the last one he appeared in.",
+   "chars": 144,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/037-sentence-troymcclure2.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "Leon was gone a little over a year later in 2016, and the film made from this weekend, which came out in 2021, was the last one he appeared in.",
+     "words": 27,
+     "found": 27,
+     "missing": 0,
+     "extra": 0,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.93
+    }
+   },
+   "wall_s": 13.6,
+   "seconds": 9.48,
+   "render_status": "ok",
+   "transcript": "Leon was gone a little over a year later in 2016, and the film made from this weekend, which came out in 2021, was the last one he appeared in.",
+   "words": 27,
+   "missing": 0,
+   "extra": 0,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 37,
+   "spc_ratio": 1.036,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "There was Broonzy's Southern Flood Blues, about nine minutes of high water, then Johnny Ace Is Dead and Dry River, which both went past ten minutes.",
+   "chars": 148,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/038-sentence-phil_ex.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "There was Brunzi's Southern Flood Blues, about nine minutes of high water, then Johnny Ace's Dead and Dry River, which both went past ten minutes.",
+     "words": 24,
+     "found": 23,
+     "missing": 1,
+     "extra": -1,
+     "recall": 0.958,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [
+      "broonzys"
+     ],
+     "extra_words": [
+      "brunzis"
+     ],
+     "wall_s": 0.92
+    }
+   },
+   "wall_s": 11.4,
+   "seconds": 9.0,
+   "render_status": "ok",
+   "transcript": "There was Brunzi's Southern Flood Blues, about nine minutes of high water, then Johnny Ace's Dead and Dry River, which both went past ten minutes.",
+   "words": 24,
+   "missing": 1,
+   "extra": -1,
+   "recall": 0.958,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 38,
+   "spc_ratio": 1.032,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "billgraham2",
+   "text": "That was the Infamous Stringdusters, November 7, 2009, on stage at Mexicali Live in Teaneck, New Jersey, and you've been listening to Bluegrass Valley.",
+   "chars": 151,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/039-sentence-billgraham2.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "That was the infamous String Dusters, November 7, 2009, on stage at Mexicali Live in Teaneck, New Jersey, and you've been listening to Bluegrass Valley.",
+     "words": 22,
+     "found": 22,
+     "missing": 0,
+     "extra": 1,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.96
+    }
+   },
+   "wall_s": 14.2,
+   "seconds": 9.68,
+   "render_status": "ok",
+   "transcript": "That was the infamous String Dusters, November 7, 2009, on stage at Mexicali Live in Teaneck, New Jersey, and you've been listening to Bluegrass Valley.",
+   "words": 22,
+   "missing": 0,
+   "extra": 1,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 39,
+   "spc_ratio": 1.248,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "The second set closed on 10 Degrees And Getting Colder rolling into a near seventeen-minute Turmoil and Tinfoil, and then they came back out for one more.",
+   "chars": 154,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/040-sentence-phil_ex.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "The second set closed on 10 degrees and getting colder rolling into a near 17 minute turmoil in tin foil and then they came back out for one more.",
+     "words": 24,
+     "found": 23,
+     "missing": 1,
+     "extra": 1,
+     "recall": 0.958,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [
+      "and"
+     ],
+     "extra_words": [
+      "in"
+     ],
+     "wall_s": 0.91
+    }
+   },
+   "wall_s": 10.2,
+   "seconds": 8.04,
+   "render_status": "ok",
+   "transcript": "The second set closed on 10 degrees and getting colder rolling into a near 17 minute turmoil in tin foil and then they came back out for one more.",
+   "words": 24,
+   "missing": 1,
+   "extra": 1,
+   "recall": 0.958,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 40,
+   "spc_ratio": 0.886,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "monroe1",
+   "text": "The second set begins with I Need a Miracle into Bertha into Good Lovin', and there's a tape flip during Good Lovin', so the audio jumps there. Loser follows.",
+   "chars": 158,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/041-sentence-monroe1.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "The second set begins with a I Need a Miracle into Bertha into Good Lovin'. And there's a tape flip during Good Lovin'. So the audio jumps there. Loser follows.",
+     "words": 28,
+     "found": 28,
+     "missing": 0,
+     "extra": 1,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [
+      "a"
+     ],
+     "wall_s": 0.95
+    }
+   },
+   "wall_s": 13.5,
+   "seconds": 10.0,
+   "render_status": "ok",
+   "transcript": "The second set begins with a I Need a Miracle into Bertha into Good Lovin'. And there's a tape flip during Good Lovin'. So the audio jumps there. Loser follows.",
+   "words": 28,
+   "missing": 0,
+   "extra": 1,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 41,
+   "spc_ratio": 1.125,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "That was Cracker, recorded on July 30, 2011, at Natty Greene's in Greensboro, North Carolina, on the night the brewery turned seven and let everybody in for free.",
+   "chars": 162,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/042-sentence-phil_ex.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "That was Cracker, recorded on July 30th, 2011, at Natty Greens in Greensboro, North Carolina, on the night the brewery turned seven and let everybody in for free.",
+     "words": 25,
+     "found": 24,
+     "missing": 1,
+     "extra": 0,
+     "recall": 0.96,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [
+      "greenes"
+     ],
+     "extra_words": [
+      "greens"
+     ],
+     "wall_s": 0.95
+    }
+   },
+   "wall_s": 13.6,
+   "seconds": 11.2,
+   "render_status": "ok",
+   "transcript": "That was Cracker, recorded on July 30th, 2011, at Natty Greens in Greensboro, North Carolina, on the night the brewery turned seven and let everybody in for free.",
+   "words": 25,
+   "missing": 1,
+   "extra": 0,
+   "recall": 0.96,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 42,
+   "spc_ratio": 1.173,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "kurt1",
+   "text": "The Drams were announced to open at the Phoenix in Toronto the very next night, and Buffalo came after that, so the bunker got its one Tuesday and the tour rolled on.",
+   "chars": 166,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/043-sentence-kurt1.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "The DRAMS were announced to open at the Phoenix in Toronto the very next night, and Buffalo came after that, so the bunker got its one Tuesday, and the tour rolled on.",
+     "words": 31,
+     "found": 31,
+     "missing": 0,
+     "extra": 0,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.95
+    }
+   },
+   "wall_s": 14.6,
+   "seconds": 10.04,
+   "render_status": "ok",
+   "transcript": "The DRAMS were announced to open at the Phoenix in Toronto the very next night, and Buffalo came after that, so the bunker got its one Tuesday, and the tour rolled on.",
+   "words": 31,
+   "missing": 0,
+   "extra": 0,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 43,
+   "spc_ratio": 0.986,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "U.S. Blues made the obvious wave of the flag, and then (I Can't Get No) Satisfaction gave the newcomers a tune they already knew, something to carry home down the freeway.",
+   "chars": 171,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/044-sentence-phil_ex.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "U.S. Blues made the obvious wave of the flag, and then, I can't get no satisfaction, gave the newcomers a tune they already knew, something to carry home down the freeway.",
+     "words": 32,
+     "found": 32,
+     "missing": 0,
+     "extra": 0,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.96
+    }
+   },
+   "wall_s": 13.5,
+   "seconds": 11.04,
+   "render_status": "ok",
+   "transcript": "U.S. Blues made the obvious wave of the flag, and then, I can't get no satisfaction, gave the newcomers a tune they already knew, something to carry home down the freeway.",
+   "words": 32,
+   "missing": 0,
+   "extra": 0,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 44,
+   "spc_ratio": 1.096,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "troymcclure2",
+   "text": "The second set opens with US Blues and then turns to Fountains Of Wood, another of the songs Mickey and Robert Hunter wrote for this group, before moving on into Next Dimension.",
+   "chars": 177,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/045-sentence-troymcclure2.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "The second set opens with U.S. Blues and then turns to Fountains of Wood, another of the songs Mickey and Robert Hunter wrote for this group, before moving on into Next Dimension.",
+     "words": 31,
+     "found": 31,
+     "missing": 0,
+     "extra": 1,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.97
+    }
+   },
+   "wall_s": 15.5,
+   "seconds": 11.28,
+   "render_status": "ok",
+   "transcript": "The second set opens with U.S. Blues and then turns to Fountains of Wood, another of the songs Mickey and Robert Hunter wrote for this group, before moving on into Next Dimension.",
+   "words": 31,
+   "missing": 0,
+   "extra": 1,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 45,
+   "spc_ratio": 1.002,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "The second set runs about twenty minutes, and it opens with Dark Hollow, the one performance folks who've heard this tape keep coming back to, with the mandolin and banjo running fast.",
+   "chars": 184,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/046-sentence-phil_ex.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "The second set runs about 20 minutes and it opens with Dark Hollow, the one performance folks who've heard this tape keep coming back to, with the mandolin and banjo running fast.",
+     "words": 29,
+     "found": 29,
+     "missing": 0,
+     "extra": 0,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.95
+    }
+   },
+   "wall_s": 13.0,
+   "seconds": 10.6,
+   "render_status": "ok",
+   "transcript": "The second set runs about 20 minutes and it opens with Dark Hollow, the one performance folks who've heard this tape keep coming back to, with the mandolin and banjo running fast.",
+   "words": 29,
+   "missing": 0,
+   "extra": 0,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 46,
+   "spc_ratio": 0.978,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "billgraham2",
+   "text": "Before that he stretched Just Don't Let The Devil Take Your Mind out close to seven minutes, the longest stretch of the set, and took a turn through the Dead's Friend Of The Devil along the way.",
+   "chars": 194,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/047-sentence-billgraham2.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "Before that he stretched, just don't let the devil take your mind out, close to seven minutes, the longest stretch of the set, and took a turn through the dead's friend of the devil along the way.",
+     "words": 36,
+     "found": 36,
+     "missing": 0,
+     "extra": 0,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 0.96
+    }
+   },
+   "wall_s": 12.8,
+   "seconds": 7.96,
+   "render_status": "ok",
+   "transcript": "Before that he stretched, just don't let the devil take your mind out, close to seven minutes, the longest stretch of the set, and took a turn through the dead's friend of the devil along the way.",
+   "words": 36,
+   "missing": 0,
+   "extra": 0,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 47,
+   "spc_ratio": 0.799,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "The hardest working credit of the night goes to the taper who goes by KLowe, who set up dead center about thirty feet back from the stage with a pair of Schoeps microphones and caught every ounce of that thump.",
+   "chars": 210,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/048-sentence-phil_ex.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "The hardest working credit of the night goes to the taper who goes by Kalo, who set up dead center about thirty feet back from the stage with a pair of Shope's microphones and caught every ounce of that thump.",
+     "words": 39,
+     "found": 37,
+     "missing": 2,
+     "extra": 0,
+     "recall": 0.949,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [
+      "klowe",
+      "schoeps"
+     ],
+     "extra_words": [
+      "kalo",
+      "shopes"
+     ],
+     "wall_s": 1.03
+    }
+   },
+   "wall_s": 14.6,
+   "seconds": 12.04,
+   "render_status": "ok",
+   "transcript": "The hardest working credit of the night goes to the taper who goes by Kalo, who set up dead center about thirty feet back from the stage with a pair of Shope's microphones and caught every ounce of that thump.",
+   "words": 39,
+   "missing": 2,
+   "extra": 0,
+   "recall": 0.949,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 48,
+   "spc_ratio": 0.973,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "sentence",
+   "voice": "monroe1",
+   "text": "You've been hearing the Yonder Mountain String Band at The Library in Oxford, Mississippi, on February 15, 2006, and they sent that crowd home with a single encore, \"Let Me Fall.\"\n\nWhat a run that second set turned out to be, starting with \"Death Trip\" and the long ride from \"Girlfriend\" into \"Ten.\" It went all the way to that \"On the run\" sandwich with \"Kentucky Mandolin\" tucked in the middle.",
+   "chars": 396,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/049-sentence-monroe1.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "You've been hearing the Yonder Mountain String Band at the library in Oxford, Mississippi on February 15, 2006, and they sent that crowd home with a single encore, Let Me Fall. What a run that second set turned out to be, starting with Death Trip and the long ride from Girlfriend into Ten. It went all the way to that On the Run sandwich with Kentucky mandolin tucked in the middle.",
+     "words": 67,
+     "found": 67,
+     "missing": 0,
+     "extra": 0,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 1.22
+    }
+   },
+   "wall_s": 30.1,
+   "seconds": 24.4,
+   "render_status": "ok",
+   "transcript": "You've been hearing the Yonder Mountain String Band at the library in Oxford, Mississippi on February 15, 2006, and they sent that crowd home with a single encore, Let Me Fall. What a run that second set turned out to be, starting with Death Trip and the long ride from Girlfriend into Ten. It went all the way to that On the Run sandwich with Kentucky mandolin tucked in the middle.",
+   "words": 67,
+   "missing": 0,
+   "extra": 0,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 49,
+   "spc_ratio": 1.095,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "segment",
+   "voice": "phil_ex",
+   "text": "That was John Darnielle on his own with Going to Kansas, part of the Mountain Goats' second night in Millvale, May 8, 2019. One person and one song in a room that big still feels a little like a basement show, and that's a compliment.\n\nFor the next one the lineup changes again, as Peter Hughes comes out to join him for Cheshire County. At around two minutes it's the shortest song of the night, so don't wander off to the fridge. It's one last duo before the rest of the band comes back, and this is All Ages.",
+   "chars": 510,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/050-segment-phil_ex.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "That was John Darnielle on his own with Going to Kansas, part of the Mountain Goats' second night in Millvale, May 8, 2019. One person and one song in a room that big still feels a little like a basement show, and that's a compliment. For the next one, the lineup changes again as Peter Hughes comes out to join him for Cheshire County. At around two minutes, it's the shortest song of the night, so don't wander off to the fridge. It's one last duo before the rest of the band comes back, and this is All Ages.",
+     "words": 91,
+     "found": 91,
+     "missing": 0,
+     "extra": 0,
+     "recall": 1.0,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [],
+     "extra_words": [],
+     "wall_s": 1.36
+    }
+   },
+   "wall_s": 32.8,
+   "seconds": 27.84,
+   "render_status": "ok",
+   "transcript": "That was John Darnielle on his own with Going to Kansas, part of the Mountain Goats' second night in Millvale, May 8, 2019. One person and one song in a room that big still feels a little like a basement show, and that's a compliment. For the next one, the lineup changes again as Peter Hughes comes out to join him for Cheshire County. At around two minutes, it's the shortest song of the night, so don't wander off to the fridge. It's one last duo before the rest of the band comes back, and this is All Ages.",
+   "words": 91,
+   "missing": 0,
+   "extra": 0,
+   "recall": 1.0,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 50,
+   "spc_ratio": 0.926,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "segment",
+   "voice": "phil_ex",
+   "text": "You're listening to Ryan Adams and the Cardinals, recorded at the Landmark Theatre in Syracuse on September 26, 2008. That first set went out on Freeway to the Canyon, Neal Casal's song, and it's a tune built for a long drive with nowhere in particular to be. Before that, Fix It and Go Easy got their turn a month ahead of the record.\n\nThe second set opens with another new one, Crossed Out Name, and Like Yesterday comes along a little later. Somewhere in the middle sits Wonderwall, the Oasis song, played about two and a half weeks after the Cardinals finished opening for Oasis. Call it a thank-you note, or call it a fellow getting the last word.\n\nNeal Casal gets a second song in with You Don't See Me Crying, and Peaceful Valley stretches out to nearly nine minutes. One fan who was in the seats went home talking about the guitar playing on that one. First comes Crossed Out Name, from the second set in Syracuse.",
+   "chars": 920,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/051-segment-phil_ex.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "You're listening to Ryan Adams and the Cardinals, recorded at the Landmark Theater in Syracuse on September 26, 2008. That first set went out on Freeway to the Canyon, Neil Casale's song, and it's a tune built for a long drive with nowhere in particular to be. Before that, Fix It and Go Easy got their turn a month ahead of the record. The second set opens with another new one, Crossed Out Name, and Like Yesterday comes along a little later. Somewhere in the middle sits Wonderwall, the Oasis song, played about two and a half weeks after the Cardinals finished opening for Oasis. Call it a thank you note, or call it a fellow getting the last word. Neil Casale gets a second song in with You Don't See Me Crying, and Peaceful Valley stretches out to nearly nine minutes. One fan who was in the seats went home talking about the guitar playing on that one. First comes Crossed Out Name, from the second song in with You Don't See Me Crying, and Peaceful Valley stretches out to nearly nine minutes. One fan who was in the seats put one in the second. Put one there.",
+     "words": 158,
+     "found": 151,
+     "missing": 7,
+     "extra": 24,
+     "recall": 0.956,
+     "loop": false,
+     "interim_problem": null,
+     "missing_words": [
+      "casal",
+      "casals",
+      "neal",
+      "neal",
+      "set",
+      "syracuse",
+      "theatre"
+     ],
+     "extra_words": [
+      "and",
+      "casale",
+      "casales",
+      "crying",
+      "dont",
+      "fan",
+      "in",
+      "in",
+      "me",
+      "minutes",
+      "nearly",
+      "neil",
+      "neil",
+      "out",
+      "peaceful",
+      "put",
+      "put",
+      "seats",
+      "see",
+      "song",
+      "stretches",
+      "the",
+      "the",
+      "theater",
+      "there",
+      "to",
+      "valley",
+      "was",
+      "who",
+      "with",
+      "you"
+     ],
+     "wall_s": 3.53
+    }
+   },
+   "wall_s": 74.0,
+   "seconds": 63.72,
+   "render_status": "ok",
+   "transcript": "You're listening to Ryan Adams and the Cardinals, recorded at the Landmark Theater in Syracuse on September 26, 2008. That first set went out on Freeway to the Canyon, Neil Casale's song, and it's a tune built for a long drive with nowhere in particular to be. Before that, Fix It and Go Easy got their turn a month ahead of the record. The second set opens with another new one, Crossed Out Name, and Like Yesterday comes along a little later. Somewhere in the middle sits Wonderwall, the Oasis song, played about two and a half weeks after the Cardinals finished opening for Oasis. Call it a thank you note, or call it a fellow getting the last word. Neil Casale gets a second song in with You Don't See Me Crying, and Peaceful Valley stretches out to nearly nine minutes. One fan who was in the seats went home talking about the guitar playing on that one. First comes Crossed Out Name, from the second song in with You Don't See Me Crying, and Peaceful Valley stretches out to nearly nine minutes. One fan who was in the seats put one in the second. Put one there.",
+   "words": 158,
+   "missing": 7,
+   "extra": 24,
+   "recall": 0.956,
+   "interim_problem": null,
+   "loop": false,
+   "status": "ok",
+   "index": 51,
+   "spc_ratio": 1.175,
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "flags": [],
+   "notes": []
+  },
+  {
+   "kind": "segment",
+   "voice": "phil_ex",
+   "text": "That was Peace Of Mind closing out the second set. The whole run, from Cuckoo's Nest through Goodbye Blue Sky and back again, went about twenty three minutes without the band ever setting it down.\n\nThen they came back out for two more. At the End of the Day came first, and they sent the folks home with Going Where They Do Not Know My Name, a tune credited to Danny Barnes.\n\nOver the course of that night, an old mountain song like Shady Grove sat in the same set as a Beatles number and a Pink Floyd number, and the band played each one on its own terms. An old-time man like me can follow them a long way down that road.\n\nOne fellow in the crowd had seen this band more than a dozen times, and he put this show up in the top few. Somebody else remembered Jeff Austin having to ask folks not to throw things at the band, though nobody wrote down what was flying.\n\nThat was Yonder Mountain String Band, recorded October 19, 2006, at the State Theater in Kalamazoo, Michigan. This soundboard recording was taped by Phil Stiff on a Sony DAT recorder, and we're obliged to him for it.\n\nI'm Uncle Pen, and you've been listening to Bluegrass Valley. Come on back and sit a spell with me for another show.",
+   "chars": 1195,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/052-segment-phil_ex.wav",
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "That was peace of mind closing out the second set. The whole run from Cuckoo's Nest through Goodbye Blue Sky and Back Again went about 23 minutes without the band ever setting it down. Then they came back out for two more. At the end of the day came first, and they sent the folks home with Going Where They Do Not Know My Name, a tune credited to Danny Barnes. Over the course of that night, an old mountain song like Shady Grove sat in the same set as a Beatles, number in a Pink Floyd number, and the band played each one on its own terms. The Mendy C.A. That was peace of mind a'ed is set, and then says Lake Ratedadimus, Hougusimannus, and Where Gerber Lode, and themus, Prudod, Lodod, and Mard. Well, the other day church was the most effective thing that I should do and listened to Drabile Dahlil, and the long S\u0435\u0448 Cuzels called David Wilson. It must be saved from someone unlike an innocent mom will be connected to the Lord. Thank you. Thank you.",
+     "words": 221,
+     "found": 122,
+     "missing": 99,
+     "extra": -43,
+     "recall": 0.552,
+     "loop": false,
+     "interim_problem": "only 122 of the script's 221 words were heard",
+     "missing_words": [
+      "a",
+      "a",
+      "a",
+      "another",
+      "ask",
+      "at",
+      "at",
+      "austin",
+      "back",
+      "band",
+      "band",
+      "band",
+      "been",
+      "bluegrass",
+      "by",
+      "can",
+      "come",
+      "crowd",
+      "dat",
+      "down",
+      "down",
+      "dozen",
+      "else",
+      "fellow",
+      "few",
+      "flying",
+      "folks",
+      "follow",
+      "for",
+      "for",
+      "had",
+      "having",
+      "he",
+      "him",
+      "im",
+      "in",
+      "in",
+      "jeff",
+      "kalamazoo",
+      "like",
+      "listening",
+      "man",
+      "me",
+      "me",
+      "michigan",
+      "more",
+      "mountain",
+      "nobody",
+      "not",
+      "obliged",
+      "october",
+      "old",
+      "on",
+      "on",
+      "pen",
+      "phil",
+      "put",
+      "recorded",
+      "recorder",
+      "recording",
+      "remembered",
+      "road",
+      "seen",
+      "show",
+      "show",
+      "sit",
+      "somebody",
+      "sony",
+      "soundboard",
+      "spell",
+      "state",
+      "stiff",
+      "string",
+      "taped",
+      "than",
+      "theater",
+      "them",
+      "things",
+      "this",
+      "this",
+      "this",
+      "though",
+      "throw",
+      "time",
+      "times",
+      "to",
+      "to",
+      "top",
+      "uncle",
+      "up",
+      "valley",
+      "was",
+      "way",
+      "were",
+      "what",
+      "with",
+      "wrote",
+      "yonder",
+      "youve"
+     ],
+     "extra_words": [
+      "aed",
+      "and",
+      "be",
+      "be",
+      "c",
+      "called",
+      "church",
+      "connected",
+      "cuzels",
+      "dahlil",
+      "david",
+      "day",
+      "do",
+      "drabile",
+      "effective",
+      "from",
+      "gerber",
+      "hougusimannus",
+      "i",
+      "innocent",
+      "is",
+      "lake",
+      "listened",
+      "lode",
+      "lodod",
+      "lord",
+      "mard",
+      "mendy",
+      "mind",
+      "mom",
+      "most",
+      "must",
+      "of",
+      "other",
+      "peace",
+      "prudod",
+      "ratedadimus",
+      "saved",
+      "says",
+      "set",
+      "should",
+      "someone",
+      "s\u0435\u0448",
+      "thank",
+      "thank",
+      "the",
+      "themus",
+      "then",
+      "thing",
+      "unlike",
+      "well",
+      "where",
+      "will",
+      "wilson",
+      "you",
+      "you"
+     ],
+     "wall_s": 12.6
+    }
+   },
+   "wall_s": 138.5,
+   "seconds": 116.76,
+   "render_status": "ok",
+   "transcript": "That was peace of mind closing out the second set. The whole run from Cuckoo's Nest through Goodbye Blue Sky and Back Again went about 23 minutes without the band ever setting it down. Then they came back out for two more. At the end of the day came first, and they sent the folks home with Going Where They Do Not Know My Name, a tune credited to Danny Barnes. Over the course of that night, an old mountain song like Shady Grove sat in the same set as a Beatles, number in a Pink Floyd number, and the band played each one on its own terms. The Mendy C.A. That was peace of mind a'ed is set, and then says Lake Ratedadimus, Hougusimannus, and Where Gerber Lode, and themus, Prudod, Lodod, and Mard. Well, the other day church was the most effective thing that I should do and listened to Drabile Dahlil, and the long S\u0435\u0448 Cuzels called David Wilson. It must be saved from someone unlike an innocent mom will be connected to the Lord. Thank you. Thank you.",
+   "words": 221,
+   "missing": 99,
+   "extra": -43,
+   "recall": 0.552,
+   "interim_problem": "only 122 of the script's 221 words were heard",
+   "loop": false,
+   "status": "ok",
+   "index": 52,
+   "spc_ratio": 1.658,
+   "default_defect": false,
+   "defect": true,
+   "classified_by": "operator",
+   "flags": [
+    "recall 0.55 (whisper-large-v3-turbo-asr-fp16)",
+    "1.66x its voice's median s/char"
+   ],
+   "notes": []
+  }
+ ],
+ "render_complete": true,
+ "interim_thresholds": {
+  "MISS_FLOOR": 2,
+  "MISS_FRACTION": 0.25,
+  "EXTRA_FLOOR": 4,
+  "EXTRA_FRACTION": 0.5
+ },
+ "footprint": "python [75931]: 64-bit    Footprint: 7495 MB (16384 bytes per page)\n  44 MB        0 B          0 B         22    Owned physical footprint (unmapped) (graphics)\n    phys_footprint: 7495 MB\n    phys_footprint_peak: 12 GB",
+ "peak_footprint_bytes": 12884901888,
+ "runaways": [
+  {
+   "slug": "qwen3tts-0.6b-bf16",
+   "segment": "set1-intro",
+   "sentence_count": 16,
+   "call_count": 16,
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "This was the 15th show of the Europe, 72 Tour, and the band played it the night after their concert. Let's see... Poo\u2026 Fell in here.... Fell in here up again Let's go! Sooo... SadRightRightYou Jesus Jesus Jesus How many admen \u041e \u0103n? Where do these admen have? It's good he's still being a dog. weil was um yes um ok is Okay. Hey. Hey. Hi.Any of them now? Okay. Okay. I don't think I will do too I will try or not I'll share these things here but by this way just let you ask me why How can I never do that? Cut us or die Let's take a look at the floor What now is thisodi-ste bloody\u65f6 Jeez Diapers\u5c31 Lets Natalie Come hereiu Aria I thought I'd be able to keep it in \uc0b4\uc544 Fielding birds. Let's hunt for a dream. I thought I'd be able to come into play. I think it was another animal. Whenever I was for a dream I am filled with love of family. I dreamed that a dad would drink myself the milk. Good job, give to me my friend.",
+     "words": 23,
+     "found": 21,
+     "missing": 2,
+     "extra": 166,
+     "recall": 0.913,
+     "loop": false,
+     "interim_problem": "heard 189 words for a 23-word script",
+     "missing_words": [
+      "amsterdam",
+      "concertgebouw"
+     ],
+     "extra_words": [
+      "a",
+      "a",
+      "a",
+      "a",
+      "a",
+      "able",
+      "able",
+      "admen",
+      "admen",
+      "again",
+      "am",
+      "animal",
+      "another",
+      "any",
+      "aria",
+      "ask",
+      "be",
+      "be",
+      "being",
+      "birds",
+      "bloody\u65f6",
+      "but",
+      "by",
+      "can",
+      "come",
+      "come",
+      "cut",
+      "dad",
+      "diapers\u5c31",
+      "die",
+      "do",
+      "do",
+      "do",
+      "dog",
+      "dont",
+      "dream",
+      "dream",
+      "dreamed",
+      "drink",
+      "family",
+      "fell",
+      "fell",
+      "fielding",
+      "filled",
+      "floor",
+      "for",
+      "for",
+      "friend",
+      "give",
+      "go",
+      "good",
+      "good",
+      "have",
+      "here",
+      "here",
+      "here",
+      "hereiu",
+      "hes",
+      "hey",
+      "hey",
+      "hi",
+      "how",
+      "how",
+      "hunt",
+      "i",
+      "i",
+      "i",
+      "i",
+      "i",
+      "i",
+      "i",
+      "i",
+      "i",
+      "i",
+      "id",
+      "id",
+      "ill",
+      "in",
+      "in",
+      "into",
+      "is",
+      "is",
+      "it",
+      "it",
+      "its",
+      "jeez",
+      "jesus",
+      "jesus",
+      "jesus",
+      "job",
+      "just",
+      "keep",
+      "let",
+      "lets",
+      "lets",
+      "lets",
+      "lets",
+      "lets",
+      "look",
+      "love",
+      "many",
+      "me",
+      "me",
+      "milk",
+      "my",
+      "myself",
+      "natalie",
+      "never",
+      "not",
+      "now",
+      "now",
+      "of",
+      "of",
+      "ok",
+      "okay",
+      "okay",
+      "okay",
+      "or",
+      "or",
+      "play",
+      "poo",
+      "sadrightrightyou",
+      "see",
+      "share",
+      "sooo",
+      "ste",
+      "still",
+      "take",
+      "that",
+      "that",
+      "the",
+      "them",
+      "these",
+      "these",
+      "things",
+      "think",
+      "think",
+      "this",
+      "thisodi",
+      "thought",
+      "thought",
+      "to",
+      "to",
+      "to",
+      "too",
+      "try",
+      "um",
+      "um",
+      "up",
+      "us",
+      "was",
+      "was",
+      "was",
+      "way",
+      "weil",
+      "what",
+      "whenever",
+      "where",
+      "why",
+      "will",
+      "will",
+      "with",
+      "would",
+      "yes",
+      "you",
+      "\u0103n",
+      "\u043e",
+      "\uc0b4\uc544"
+     ],
+     "wall_s": 58.18
+    }
+   },
+   "status": "ok",
+   "index": 5,
+   "text": "This was the fifteenth show of the Europe seventy-two tour, and the band played it the night after their concert at the Concertgebouw in Amsterdam.",
+   "chars": 147,
+   "seconds": 320.0,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/runaway-qwen3tts-0.6b-bf16-set1-intro.wav",
+   "transcript": "This was the 15th show of the Europe, 72 Tour, and the band played it the night after their concert. Let's see... Poo\u2026 Fell in here.... Fell in here up again Let's go! Sooo... SadRightRightYou Jesus Jesus Jesus How many admen \u041e \u0103n? Where do these admen have? It's good he's still being a dog. weil was um yes um ok is Okay. Hey. Hey. Hi.Any of them now? Okay. Okay. I don't think I will do too I will try or not I'll share these things here but by this way just let you ask me why How can I never do that? Cut us or die Let's take a look at the floor What now is thisodi-ste bloody\u65f6 Jeez Diapers\u5c31 Lets Natalie Come hereiu Aria I thought I'd be able to keep it in \uc0b4\uc544 Fielding birds. Let's hunt for a dream. I thought I'd be able to come into play. I think it was another animal. Whenever I was for a dream I am filled with love of family. I dreamed that a dad would drink myself the milk. Good job, give to me my friend.",
+   "words": 23,
+   "missing": 2,
+   "extra": 166,
+   "recall": 0.913,
+   "interim_problem": "heard 189 words for a 23-word script"
+  },
+  {
+   "slug": "chatterbox-fp16",
+   "segment": "set2-intro",
+   "sentence_count": 10,
+   "call_count": 10,
+   "stt": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+     "transcript": "This morning due. Tourists are full of body press with Siri a full away depressus.",
+     "words": 4,
+     "found": 1,
+     "missing": 3,
+     "extra": 11,
+     "recall": 0.25,
+     "loop": false,
+     "interim_problem": "only 1 of the script's 4 words were heard",
+     "missing_words": [
+      "dew",
+      "here",
+      "is"
+     ],
+     "extra_words": [
+      "a",
+      "are",
+      "away",
+      "body",
+      "depressus",
+      "due",
+      "full",
+      "full",
+      "of",
+      "press",
+      "siri",
+      "this",
+      "tourists",
+      "with"
+     ],
+     "wall_s": 0.88
+    }
+   },
+   "status": "ok",
+   "index": 9,
+   "text": "Here is Morning Dew.",
+   "chars": 20,
+   "seconds": 10.1,
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/runaway-chatterbox-fp16-set2-intro.wav",
+   "transcript": "This morning due. Tourists are full of body press with Siri a full away depressus.",
+   "words": 4,
+   "missing": 3,
+   "extra": 11,
+   "recall": 0.25,
+   "interim_problem": "only 1 of the script's 4 words were heard"
+  }
+ ],
+ "footprint_stt": {
+  "mlx-community/whisper-large-v3-turbo-asr-fp16": "python [75931]: 64-bit    Footprint: 2739 MB (16384 bytes per page)\n  44 MB        0 B          0 B         22    Owned physical footprint (unmapped) (graphics)\n    phys_footprint: 2739 MB\n    phys_footprint_peak: 12 GB"
+ },
+ "flagged": [
+  {
+   "index": 24,
+   "kind": "sentence",
+   "voice": "phil_ex",
+   "text": "That was the Radiators, Sunday, April 11, 2004, at the home of Karl and Chris Bremer in Stillwater, Minnesota.",
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/024-sentence-phil_ex.wav",
+   "seconds": 10.24,
+   "chars": 110,
+   "spc_ratio": 1.58,
+   "recall": 0.941,
+   "flags": [
+    "1.58x its voice's median s/char"
+   ],
+   "notes": [],
+   "default_defect": false,
+   "defect": false,
+   "classified_by": "mechanical default",
+   "transcripts": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": "That was the Radiators, Sunday, April 11th, 2004, at the home of Carl and Chris Bremer in Stillwater, Minnesota."
+   },
+   "recalls": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": 0.941
+   }
+  },
+  {
+   "index": 52,
+   "kind": "segment",
+   "voice": "phil_ex",
+   "text": "That was Peace Of Mind closing out the second set. The whole run, from Cuckoo's Nest through Goodbye Blue Sky and back again, went about twenty three minutes without the band ever setting it down.\n\nThen they came back out for two more. At the End of the Day came first, and they sent the folks home with Going Where They Do Not Know My Name, a tune credited to Danny Barnes.\n\nOver the course of that night, an old mountain song like Shady Grove sat in the same set as a Beatles number and a Pink Floyd number, and the band played each one on its own terms. An old-time man like me can follow them a long way down that road.\n\nOne fellow in the crowd had seen this band more than a dozen times, and he put this show up in the top few. Somebody else remembered Jeff Austin having to ask folks not to throw things at the band, though nobody wrote down what was flying.\n\nThat was Yonder Mountain String Band, recorded October 19, 2006, at the State Theater in Kalamazoo, Michigan. This soundboard recording was taped by Phil Stiff on a Sony DAT recorder, and we're obliged to him for it.\n\nI'm Uncle Pen, and you've been listening to Bluegrass Valley. Come on back and sit a spell with me for another show.",
+   "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/052-segment-phil_ex.wav",
+   "seconds": 116.76,
+   "chars": 1195,
+   "spc_ratio": 1.658,
+   "recall": 0.552,
+   "flags": [
+    "recall 0.55 (whisper-large-v3-turbo-asr-fp16)",
+    "1.66x its voice's median s/char"
+   ],
+   "notes": [],
+   "default_defect": false,
+   "defect": true,
+   "classified_by": "operator",
+   "transcripts": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": "That was peace of mind closing out the second set. The whole run from Cuckoo's Nest through Goodbye Blue Sky and Back Again went about 23 minutes without the band ever setting it down. Then they came back out for two more. At the end of the day came first, and they sent the folks home with Going Where They Do Not Know My Name, a tune credited to Danny Barnes. Over the course of that night, an old mountain song like Shady Grove sat in the same set as a Beatles, number in a Pink Floyd number, and the band played each one on its own terms. The Mendy C.A. That was peace of mind a'ed is set, and then says Lake Ratedadimus, Hougusimannus, and Where Gerber Lode, and themus, Prudod, Lodod, and Mard. Well, the other day church was the most effective thing that I should do and listened to Drabile Dahlil, and the long S\u0435\u0448 Cuzels called David Wilson. It must be saved from someone unlike an innocent mom will be connected to the Lord. Thank you. Thank you."
+   },
+   "recalls": {
+    "mlx-community/whisper-large-v3-turbo-asr-fp16": 0.552
+   }
+  }
+ ],
+ "recommendation": {
+  "calibration": {
+   "frame_rate_hz": 25.0,
+   "cap_floor_s": 5.0,
+   "cap_s_per_char": 0.1,
+   "max_floor_s": 2.0,
+   "max_s_per_char": 0.1,
+   "min_s_per_char": 0.035,
+   "min_slack_s": 0.5,
+   "cap_margin_s": 1.0
+  },
+  "guard_checks": {
+   "clean_failures": [],
+   "qwen3tts-0.6b-bf16 cap-margin": "clip is 19.7s, at the 19.7s token cap (a capped runaway)",
+   "qwen3tts-0.6b-bf16 measured-vs-long-limit": "320.0s > long limit 16.7s",
+   "chatterbox-fp16": "clip is 10.1s, at the 7.0s token cap (a capped runaway)"
+  },
+  "thresholds": {
+   "MISS_FLOOR": 2,
+   "MISS_FRACTION": 0.3,
+   "EXTRA_FLOOR": 4,
+   "EXTRA_FRACTION": 0.25
+  },
+  "verify_checks": {
+   "clean_failures": [],
+   "qwen3tts-0.6b-bf16": "heard 189 words for a 23-word script",
+   "chatterbox-fp16": "only 1 of the script's 4 words were heard"
+  },
+  "defects_passing": [],
+  "per_stt": {
+   "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+    "thresholds": {
+     "MISS_FLOOR": 2,
+     "MISS_FRACTION": 0.3,
+     "EXTRA_FLOOR": 4,
+     "EXTRA_FRACTION": 0.25
+    },
+    "derivations": {
+     "all": {
+      "MISS_FLOOR": 2,
+      "MISS_FRACTION": 0.3,
+      "EXTRA_FLOOR": 4,
+      "EXTRA_FRACTION": 0.25
+     },
+     "mlx": {
+      "MISS_FLOOR": 2,
+      "MISS_FRACTION": 0.3,
+      "EXTRA_FLOOR": 4,
+      "EXTRA_FRACTION": 0.25
+     }
+    },
+    "units_per_derivation": {
+     "all": 52,
+     "mlx": 52,
+     "voxtral": 0
+    },
+    "ceilings_exceeded": {
+     "all": [],
+     "mlx": []
+    },
+    "verify_checks": {
+     "clean_failures": [],
+     "qwen3tts-0.6b-bf16": "heard 189 words for a 23-word script",
+     "chatterbox-fp16": "only 1 of the script's 4 words were heard"
+    },
+    "defects_passing": []
+   }
+  },
+  "adopted_guard": null
+ },
+ "analysis": {
+  "per_stt": {
+   "mlx-community/whisper-large-v3-turbo-asr-fp16": {
+    "distributions": {
+     "mlx": {
+      "missing": {
+       "n": 52,
+       "median": 0.0,
+       "p90": 1,
+       "max": 7
+      },
+      "missing_per_word": {
+       "n": 52,
+       "median": 0.0,
+       "p90": 0.059,
+       "max": 0.182
+      },
+      "extra": {
+       "n": 52,
+       "median": 0.0,
+       "p90": 1,
+       "max": 24
+      },
+      "extra_per_word": {
+       "n": 52,
+       "median": 0.0,
+       "p90": 0.042,
+       "max": 0.152
+      },
+      "missing_histogram": {
+       "0": 38,
+       "1": 9,
+       "2": 3,
+       "3": 1,
+       "7": 1
+      },
+      "extra_histogram": {
+       "-2": 1,
+       "-1": 1,
+       "0": 42,
+       "1": 7,
+       "24": 1
+      }
+     },
+     "voxtral": {
+      "missing": {
+       "n": 0
+      },
+      "missing_per_word": {
+       "n": 0
+      },
+      "extra": {
+       "n": 0
+      },
+      "extra_per_word": {
+       "n": 0
+      },
+      "missing_histogram": {},
+      "extra_histogram": {}
+     }
+    },
+    "false_alarms": {
+     "mlx": {
+      "loo_all_derivation": {
+       "failed": 0,
+       "of": 52,
+       "rate": 0.0,
+       "units": []
+      },
+      "loo_own_backend_derivation": {
+       "failed": 0,
+       "of": 52,
+       "rate": 0.0,
+       "units": []
+      },
+      "interim": {
+       "failed": 0,
+       "of": 52,
+       "rate": 0.0,
+       "units": []
+      },
+      "recommended_all": {
+       "failed": 0,
+       "of": 52,
+       "rate": 0.0,
+       "units": []
+      }
+     },
+     "voxtral": {
+      "loo_all_derivation": {
+       "failed": 0,
+       "of": 0,
+       "rate": null,
+       "units": []
+      },
+      "loo_own_backend_derivation": {
+       "failed": 0,
+       "of": 0,
+       "rate": null,
+       "units": []
+      },
+      "interim": {
+       "failed": 0,
+       "of": 0,
+       "rate": null,
+       "units": []
+      },
+      "recommended_all": {
+       "failed": 0,
+       "of": 0,
+       "rate": null,
+       "units": []
+      },
+      "mlx_derived_thresholds": {
+       "failed": 0,
+       "of": 0,
+       "rate": null,
+       "units": []
+      }
+     }
+    },
+    "caught_not_guarded": {
+     "recommended": [
+      {
+       "index": 52,
+       "kind": "segment",
+       "voice": "phil_ex",
+       "text": "That was Peace Of Mind closing out the second set. The whole run, from Cuckoo's Nest through Goodbye Blue Sky and back again, went about twenty three minutes without the band ever setting it down.\n\nThen they came back out for two more. At the End of the Day came first, and they sent the folks home with Going Where They Do Not Know My Name, a tune credited to Danny Barnes.\n\nOver the course of that night, an old mountain song like Shady Grove sat in the same set as a Beatles number and a Pink Floyd number, and the band played each one on its own terms. An old-time man like me can follow them a long way down that road.\n\nOne fellow in the crowd had seen this band more than a dozen times, and he put this show up in the top few. Somebody else remembered Jeff Austin having to ask folks not to throw things at the band, though nobody wrote down what was flying.\n\nThat was Yonder Mountain String Band, recorded October 19, 2006, at the State Theater in Kalamazoo, Michigan. This soundboard recording was taped by Phil Stiff on a Sony DAT recorder, and we're obliged to him for it.\n\nI'm Uncle Pen, and you've been listening to Bluegrass Valley. Come on back and sit a spell with me for another show.",
+       "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/052-segment-phil_ex.wav",
+       "problem": "only 122 of the script's 221 words were heard",
+       "clean": false,
+       "defect": true,
+       "transcripts": {
+        "mlx-community/whisper-large-v3-turbo-asr-fp16": "That was peace of mind closing out the second set. The whole run from Cuckoo's Nest through Goodbye Blue Sky and Back Again went about 23 minutes without the band ever setting it down. Then they came back out for two more. At the end of the day came first, and they sent the folks home with Going Where They Do Not Know My Name, a tune credited to Danny Barnes. Over the course of that night, an old mountain song like Shady Grove sat in the same set as a Beatles, number in a Pink Floyd number, and the band played each one on its own terms. The Mendy C.A. That was peace of mind a'ed is set, and then says Lake Ratedadimus, Hougusimannus, and Where Gerber Lode, and themus, Prudod, Lodod, and Mard. Well, the other day church was the most effective thing that I should do and listened to Drabile Dahlil, and the long S\u0435\u0448 Cuzels called David Wilson. It must be saved from someone unlike an innocent mom will be connected to the Lord. Thank you. Thank you."
+       }
+      }
+     ],
+     "interim": [
+      {
+       "index": 52,
+       "kind": "segment",
+       "voice": "phil_ex",
+       "text": "That was Peace Of Mind closing out the second set. The whole run, from Cuckoo's Nest through Goodbye Blue Sky and back again, went about twenty three minutes without the band ever setting it down.\n\nThen they came back out for two more. At the End of the Day came first, and they sent the folks home with Going Where They Do Not Know My Name, a tune credited to Danny Barnes.\n\nOver the course of that night, an old mountain song like Shady Grove sat in the same set as a Beatles number and a Pink Floyd number, and the band played each one on its own terms. An old-time man like me can follow them a long way down that road.\n\nOne fellow in the crowd had seen this band more than a dozen times, and he put this show up in the top few. Somebody else remembered Jeff Austin having to ask folks not to throw things at the band, though nobody wrote down what was flying.\n\nThat was Yonder Mountain String Band, recorded October 19, 2006, at the State Theater in Kalamazoo, Michigan. This soundboard recording was taped by Phil Stiff on a Sony DAT recorder, and we're obliged to him for it.\n\nI'm Uncle Pen, and you've been listening to Bluegrass Valley. Come on back and sit a spell with me for another show.",
+       "clip": "/Users/shawn/tts-bakeoff/round2/calib-higgs/clips-defaults/052-segment-phil_ex.wav",
+       "problem": "only 122 of the script's 221 words were heard",
+       "clean": false,
+       "defect": true,
+       "transcripts": {
+        "mlx-community/whisper-large-v3-turbo-asr-fp16": "That was peace of mind closing out the second set. The whole run from Cuckoo's Nest through Goodbye Blue Sky and Back Again went about 23 minutes without the band ever setting it down. Then they came back out for two more. At the end of the day came first, and they sent the folks home with Going Where They Do Not Know My Name, a tune credited to Danny Barnes. Over the course of that night, an old mountain song like Shady Grove sat in the same set as a Beatles, number in a Pink Floyd number, and the band played each one on its own terms. The Mendy C.A. That was peace of mind a'ed is set, and then says Lake Ratedadimus, Hougusimannus, and Where Gerber Lode, and themus, Prudod, Lodod, and Mard. Well, the other day church was the most effective thing that I should do and listened to Drabile Dahlil, and the long S\u0435\u0448 Cuzels called David Wilson. It must be saved from someone unlike an innocent mom will be connected to the Lord. Thank you. Thank you."
+       }
+      }
+     ]
+    },
+    "short_sentences": {
+     "units_le_2_words": [],
+     "found_zero_rule": {
+      "clean_failing": [],
+      "clean_failing_by_backend": {
+       "mlx": {
+        "failed": 0,
+        "of": 52,
+        "rate": 0.0,
+        "units": []
+       },
+       "voxtral": {
+        "failed": 0,
+        "of": 0,
+        "rate": null,
+        "units": []
+       }
+      },
+      "nonclean_caught": [],
+      "runaways_caught": []
+     },
+     "le_2_any_miss_rule": {
+      "clean_failing": []
+     }
+    }
+   }
+  },
+  "per_voice": {
+   "billgraham2": {
+    "units": 6,
+    "median_spc": 0.0513,
+    "max_spc": 0.0641,
+    "min_spc": 0.041
+   },
+   "kurt1": {
+    "units": 6,
+    "median_spc": 0.0613,
+    "max_spc": 0.0716,
+    "min_spc": 0.0437
+   },
+   "monroe1": {
+    "units": 7,
+    "median_spc": 0.0563,
+    "max_spc": 0.0639,
+    "min_spc": 0.0465
+   },
+   "phil_ex": {
+    "units": 28,
+    "median_spc": 0.0589,
+    "max_spc": 0.0977,
+    "min_spc": 0.0417
+   },
+   "troymcclure2": {
+    "units": 6,
+    "median_spc": 0.0636,
+    "max_spc": 0.0808,
+    "min_spc": 0.0598
+   }
+  }
+ }
+}

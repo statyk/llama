@@ -22,7 +22,7 @@ def test_higgs_entry_needs_path_declares_no_limits_and_sends_no_fixed_fields():
     h = MLX_MODELS["higgs-audio-v3-4b-8bit"]
     assert h.needs_path and dict(h.fixed_fields) == {} and h.legacy_baseline is None
     assert dict(h.no_limit) == {"top_p": 1.0, "top_k": 0}
-    assert h.provisional
+    assert not h.provisional
 
 
 def test_as_dict_is_canonical():
