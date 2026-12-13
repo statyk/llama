@@ -777,7 +777,7 @@ and the rest of `emcee run` carries on.
 6. **Memory.** Emcee unloads what it used after each command (and clears
    other models before use; see "Higgs Audio v3 on air" step 4), so residency
    below holds only for non-emcee clients or with `[tts.mlx_audio]
-   unload_after = false`: then the server keeps every model it has served
+   unload_after = false` (after both installs are updated; see step 5): then the server keeps every model it has served
    resident until it restarts, presenters pinned to different mlx models hold
    all of them, and verification also holds the STT model (`--transcribe`
    follows `unload_after` and unloads the STT model afterwards whether or not
@@ -914,6 +914,12 @@ needs one extra step.
    derivation suggests a looser `MISS_FRACTION` (0.3, against 0.15 now), so
    Higgs verification can false-reject clean takes; there are no per-model
    thresholds yet.
+   Known gap at the shipped setting: the length guard does not catch a long-chunk
+   collapse like defaults unit 52 (1195 chars, 116.76 s, "33 s ok, then silence,
+   gibberish"): its cap is 124.5 s and its long limit 121.5 s, so the guard passes
+   it and only verification (recall 0.552) catches it. Verification is off by
+   default, so decide whether to turn on `[tts.verify]` for Higgs presenters with
+   that in mind.
 
 3. **The server lock.** One client of the mlx-audio server at a time: two
    models resident can crash the 16 GB Mac, and the server's unload does not
@@ -936,7 +942,7 @@ needs one extra step.
    configured `stt_model`; a server error there fails the command (`could not
    free the mlx-audio server before use`). That step is always on. After use
    (success, failure or Ctrl-C, best effort) emcee unloads the models it used;
-   `[tts.mlx_audio] unload_after = false` turns off only this half, and a
+   `[tts.mlx_audio] unload_after = false` (after both installs are updated; see step 5) turns off only this half, and a
    failure here only warns. Limitation: SIGTERM or SIGHUP while the station lock
    is held ends the process at once, so the after-use unload does not run; the
    next command's before-use unload clears it. To get memory back by hand:

@@ -389,7 +389,7 @@ backend = "claude_cli"
 # stt_model = "mlx-community/whisper-large-v3-turbo-asr-fp16"  # speech-to-text model on the same server
 # unload_after = true        # unload the model from the server after a run
 # [tts.mlx_audio.paths]      # model name -> absolute (or ~) local model directory
-# "higgs-audio-v3-4b-8bit" = "~/models/higgs-audio-v3-4b-8bit"
+# "higgs-audio-v3-4b-8bit" = "~/.mlx-audio/models/higgs-audio-v3-4b-8bit"
 # [tts.mlx_audio.sampling."higgs-audio-v3-4b-8bit"]   # temperature / top_p / top_k overrides
 # temperature = 0.6
 

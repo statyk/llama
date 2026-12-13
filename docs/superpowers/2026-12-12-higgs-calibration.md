@@ -65,6 +65,7 @@ The script's known-runaway checks (qwen3tts-0.6b cut clip, chatterbox) are still
 ### Findings
 - Both long reference-setting segments truncated: unit 51 was cut mid-sentence at 45.3 s of 920 chars, unit 52 stopped at 18.8 s of 1200 chars.
 - Unit 51 (a truncation, recall 0.80) PASSES both the derived guard and verification (defects_passing [51]): a too-short clip that the min_s_per_char bound and MISS_FRACTION 0.25 do not catch. Re-check this before any switch to 1.0/1.0/0.
+- The shipped guard does NOT catch the one defect seen at the shipped setting: defaults unit 52 (1195 chars, 116.76 s; operator: "33 s ok, then silence, gibberish") has a token cap of 3113 tokens = 124.5 s and a long limit of 2.0 + 0.10 x 1195 = 121.5 s, so `guard_problem` returns None for it. Only verification catches it (recall 0.552), and verification is off by default, so a long-chunk collapse would air unless `[tts.verify]` is on; `defects_passing []` means the guard OR the thresholds fail it, not that the guard did.
 - emcee chunks by paragraph by default, so whole 900-1200-char unchunked segments are the stress case, not the normal path.
 - Shawn's remark on reference 051, an awkward cadence, is not something a guard can catch.
 

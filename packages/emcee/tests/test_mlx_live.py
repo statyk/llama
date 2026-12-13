@@ -46,11 +46,17 @@ def test_live_preflight_synthesis_and_verification():
                              fixed_fields=MLX_MODELS[QWEN3_TTS_1_7B_BASE].fixed_fields)
     speech = QualitySpeech(inner, backend="mlx_audio",
                            verifier=Verifier(SttClient(url=URL, model=STT_MODEL)))
-    try:
-        speech.preflight()
-        wav = speech.synthesize("Tonight we open the vault to the Grateful Dead in Rotterdam.", "wav")
-    finally:
-        speech.close()
+    unloader = ModelUnloader(URL)
+    with mlx_lock(Path.home() / ".emcee", command="test_mlx_live"):
+        try:
+            unloader.clear_except({QWEN3_TTS_1_7B_BASE, STT_MODEL})
+            speech.preflight()
+            wav = speech.synthesize("Tonight we open the vault to the Grateful Dead in Rotterdam.", "wav")
+        finally:
+            speech.close()
+            for model_id in (QWEN3_TTS_1_7B_BASE, STT_MODEL):
+                unloader.unload(model_id)
+            unloader.close()
     with wave.open(io.BytesIO(wav), "rb") as w:
         assert (w.getframerate(), w.getnchannels(), w.getsampwidth()) == (24000, 1, 2)
 
