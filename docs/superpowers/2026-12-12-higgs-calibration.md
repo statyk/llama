@@ -42,6 +42,8 @@ The data files were re-derived after the listen with `--reuse --defects 52` (def
 
 Verification thresholds derived (whisper): MISS_FLOOR 2, MISS_FRACTION 0.3, EXTRA_FLOOR 4, EXTRA_FRACTION 0.25. No ceiling exceeded; guard clean_failures []; verify clean_failures []; defects_passing []. Sentence s/char (n=50): min 0.0410, median 0.0598, max 0.0931.
 
+Not shipped: the verification thresholds in `verify.py` (lines 31-34) are global, currently 2 / 0.15 / 4 / 0.25 (MISS_FLOOR / MISS_FRACTION / EXTRA_FLOOR / EXTRA_FRACTION, set for Qwen), and this task leaves them unchanged. At MISS_FRACTION 0.15 Higgs verification is stricter than this derivation (0.3) and may false-reject clean takes; per-model thresholds are out of scope for this plan.
+
 Before the operator classified unit 52 as a defect, the mechanical derivation was max_s_per_char 0.125 and MISS_FRACTION 0.7 (above the 0.4 ceiling), both driven by that one defective clip.
 
 ### At the reference 1.0 / 1.0 / 0 (RECORDED, not shipped)
@@ -56,7 +58,7 @@ Before the operator classified unit 52 as a defect, the mechanical derivation wa
 | min_slack_s | 0.5 |
 | cap_margin_s | 1.0 |
 
-Thresholds: MISS_FLOOR 2, MISS_FRACTION 0.25, EXTRA_FLOOR 4, EXTRA_FRACTION 0.25. No ceiling exceeded; clean_failures []; defects_passing [51]. Sentence s/char (n=50): min 0.0416, median 0.0627, max 0.0790. These are ready to swap in together with the sampling default (the constants and the sampling are one calibrated point; do not move one without the other).
+Thresholds: MISS_FLOOR 2, MISS_FRACTION 0.25, EXTRA_FLOOR 4, EXTRA_FRACTION 0.25. No ceiling exceeded; clean_failures []; defects_passing [51]. Sentence s/char (n=50): min 0.0416, median 0.0627, max 0.0790. These are ready to swap in together with the sampling default (the constants and the sampling are one calibrated point; do not move one without the other). Likewise its derived MISS_FRACTION 0.25 is not shipped: `verify.py` stays global at 0.15.
 
 The script's known-runaway checks (qwen3tts-0.6b cut clip, chatterbox) are still caught at both settings.
 
