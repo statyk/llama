@@ -311,6 +311,11 @@ def test_ts_payload_and_prompt_block(tmp_path: Path):
     assert "attribution" not in lma_prompt
     assert "within 60 days of the gig" in ts_prompt
     assert "within 60 days" not in lma_prompt
+    # the cohorting is what makes the percentile non-attendee evidence; the
+    # prompt must not claim most downloaders were absent right after saying
+    # attendees inflate fresh uploads
+    assert "Most downloaders were not at the show" not in ts_prompt
+    assert "corrects for that, so treat download_percentile as non-attendee evidence" in " ".join(ts_prompt.split())
 
 
 def test_no_evidence_show_gets_null_percentile(tmp_path: Path):

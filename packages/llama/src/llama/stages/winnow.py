@@ -37,8 +37,9 @@ the show's age-adjusted download rate (its best recording's downloads per day si
 upload) ranks within this artist's whole Taper's Section catalogue, 0-100; for
 artists with enough of them, shows uploaded within {FRESH_UPLOAD_DAYS} days of the gig are
 ranked only against each other, since attendees and tour followers inflate their
-downloads. Most downloaders were not at the show, so treat it as non-attendee evidence. With no
-reviews, the baseline quality_score is download_percentile / 10 (85 -> 8.5). When
+early downloads. The cohorting corrects for that, so treat download_percentile as
+non-attendee evidence. With no reviews, the baseline quality_score is
+download_percentile / 10 (85 -> 8.5). When
 "download_percentile" is null the show has no download evidence yet (its recordings
 are too new for archive.org's counter): the baseline is {TS_NO_EVIDENCE_BASELINE}. Reviews, where
 present, adjust the baseline up or down, judged as above.
