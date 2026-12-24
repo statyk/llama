@@ -9,6 +9,7 @@ Import helpers as `from tests_transmitter.helpers import …`.
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -30,6 +31,17 @@ from transmitter.workspace import Epoch, Workspace
 
 HAVE_FFMPEG = shutil.which("ffmpeg") is not None
 requires_ffmpeg = pytest.mark.skipif(not HAVE_FFMPEG, reason="ffmpeg not on PATH")
+
+
+def ffmpeg_major() -> int | None:
+    """The local ffmpeg's major version, or None when absent or unparseable
+    (a git build reports `N-12345-g...`)."""
+    if not HAVE_FFMPEG:
+        return None
+    first = subprocess.run(["ffmpeg", "-version"], capture_output=True,
+                           text=True).stdout.split("\n", 1)[0]
+    m = re.match(r"ffmpeg version n?(\d+)\.", first)
+    return int(m.group(1)) if m else None
 
 
 def decode_adts(data: bytes) -> np.ndarray:
