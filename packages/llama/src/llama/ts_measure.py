@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import re
 from datetime import date
+from typing import NamedTuple
 
 NO_EVIDENCE_AGE_DAYS = 75
+FRESH_UPLOAD_DAYS = 60   # an upload within this many days after the gig is "fresh"
+FRESH_EARLY_DAYS = 7     # ...or up to this many days before it (date typos)
+MIN_FRESH_COHORT = 30    # below this the fresh cohort is too small to rank within
 
 _DATE_PART = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
 
@@ -56,6 +60,51 @@ def catalogue_rates(items_by_date: dict[str, list[dict]], today: date) -> list[f
         if r is not None:
             out.append(r)
     return out
+
+
+def is_fresh_show(show_date: str, items: list[dict]) -> bool:
+    """True when any recording was added from FRESH_EARLY_DAYS before to
+    FRESH_UPLOAD_DAYS after the show date. Independent of rate age."""
+    played = _parse_date(show_date)
+    if played is None:
+        return False
+    for it in items:
+        added = _parse_date(it.get("addeddate"))
+        if added is not None and -FRESH_EARLY_DAYS <= (added - played).days <= FRESH_UPLOAD_DAYS:
+            return True
+    return False
+
+
+class Populations(NamedTuple):
+    all: list[float]
+    fresh: list[float]
+    other: list[float]
+    split: bool
+
+
+def cohort_populations(items_by_date: dict[str, list[dict]], today: date) -> Populations:
+    """Show rates for the whole catalogue and split by fresh-upload cohort.
+    `split` is true only when the fresh cohort is big enough to rank within."""
+    all_, fresh, other = [], [], []
+    for show_date, items in items_by_date.items():
+        r = show_rate(items, today)
+        if r is None:
+            continue
+        all_.append(r)
+        (fresh if is_fresh_show(show_date, items) else other).append(r)
+    return Populations(all_, fresh, other, len(fresh) >= MIN_FRESH_COHORT)
+
+
+def show_percentile(show_date: str, items: list[dict], pops: Populations,
+                    today: date) -> float | None:
+    """Percentile of the show's rate within its own cohort (whole catalogue
+    when the fresh cohort is too small to split)."""
+    r = show_rate(items, today)
+    if r is None:
+        return None
+    if not pops.split:
+        return percentile(r, pops.all)
+    return percentile(r, pops.fresh if is_fresh_show(show_date, items) else pops.other)
 
 
 # --- title venue ---
