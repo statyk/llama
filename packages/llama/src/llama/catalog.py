@@ -189,10 +189,14 @@ def human_bytes(n: int) -> str:
 
 
 def _sync_fd(fd: int) -> None:
-    """macOS fsync only reaches the drive cache; F_FULLFSYNC goes through it."""
-    import fcntl
+    """macOS fsync only reaches the drive cache; F_FULLFSYNC goes through it.
+    Windows has no fcntl module at all, so fsync there."""
+    try:
+        import fcntl  # POSIX only
+    except ImportError:
+        fcntl = None
 
-    if hasattr(fcntl, "F_FULLFSYNC"):
+    if fcntl is not None and hasattr(fcntl, "F_FULLFSYNC"):
         fcntl.fcntl(fd, fcntl.F_FULLFSYNC)
     else:
         os.fsync(fd)

@@ -391,3 +391,20 @@ def test_smb_refused_flush_still_lets_the_purge_proceed(tmp_path: Path, monkeypa
     assert r.skipped is None
     assert not (ws.package_dir / "audio" / AUDIO).exists()
     assert (out / "audio" / AUDIO).exists()
+
+
+def test_sync_fd_falls_back_to_fsync_without_fcntl(tmp_path: Path, monkeypatch):
+    # Windows has no fcntl module: the purge flush must fsync, not crash.
+    import sys
+
+    f = tmp_path / "f"
+    f.write_bytes(b"z")
+    synced = []
+    monkeypatch.setitem(sys.modules, "fcntl", None)  # import fcntl -> ImportError
+    monkeypatch.setattr(catalog.os, "fsync", lambda fd: synced.append(fd))
+    fd = os.open(f, os.O_RDONLY)
+    try:
+        catalog._sync_fd(fd)
+    finally:
+        os.close(fd)
+    assert synced == [fd]
