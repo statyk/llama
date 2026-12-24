@@ -440,3 +440,19 @@ def test_flush_ebadf_raises_off_windows(tmp_path: Path, monkeypatch):
         catalog._flush_to_disk(f)
     assert exc.value.errno == errno.EBADF
     assert modes == [os.O_RDONLY]
+
+
+def test_flush_windows_write_only_failure_still_raises(tmp_path: Path, monkeypatch):
+    f = tmp_path / "f"
+    f.write_bytes(b"z")
+    modes = []
+
+    def sync(fd):
+        modes.append(_access_mode(fd))
+        raise OSError(errno.EBADF, "Bad file descriptor")
+
+    monkeypatch.setattr(catalog, "_WINDOWS", True)
+    monkeypatch.setattr(catalog, "_sync_fd", sync)
+    with pytest.raises(OSError):
+        catalog._flush_to_disk(f)
+    assert modes == [os.O_RDONLY, os.O_WRONLY]
