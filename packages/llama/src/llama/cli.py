@@ -449,24 +449,33 @@ def _echo_roster(roster: RosterResult, criteria: Criteria) -> None:
 def _prune_roster(rows: list[dict]) -> list[dict] | None:
     """Ask which matched/similar artists to search. Pins are listed but not
     numbered and always kept. Returns `rows` itself for an empty answer (keep
-    all), the kept rows for a valid pick, or None when the answer selected
-    nothing valid (the caller aborts the run, as before pins existed)."""
+    all), the pinned rows alone for `none`/`0` (pins only, this run), the kept
+    rows for a valid pick, or None when the answer selected nothing valid (the
+    caller aborts the run, as before pins existed). `none` with no pins is
+    nothing valid too: the option is not offered then, and saying why beats a
+    bare "no valid selections"."""
     typer.echo("Roster:")
     choosable = [r for r in rows if r["source"] != "pinned"]
+    pinned = [r for r in rows if r["source"] == "pinned"]
     for i, r in enumerate(choosable, 1):
         typer.echo(f"{i:2d}. {r.get('title') or r['identifier']} [{r['source']}]")
-    for r in rows:
-        if r["source"] == "pinned":
-            typer.echo(f"    {r.get('title') or r['identifier']} [pinned]")
-    picks = typer.prompt("Search which artists? (comma-separated, empty = all)",
+    for r in pinned:
+        typer.echo(f"    {r.get('title') or r['identifier']} [pinned]")
+    hint = "comma-separated, empty = all" + (", none = pinned only" if pinned else "")
+    picks = typer.prompt(f"Search which artists? ({hint})",
                          default="", show_default=False)
+    if picks.strip().lower() in ("none", "0"):
+        if not pinned:
+            typer.echo("no pinned artists to keep", err=True)
+            return None
+        return pinned
     wanted = _parse_ranks(picks)
     if not wanted:
         return rows
     kept = [r for i, r in enumerate(choosable, 1) if i in wanted]
     if not kept:
         return None
-    return kept + [r for r in rows if r["source"] == "pinned"]
+    return kept + pinned
 
 
 def _execute(config: Config, ia, ledger, ws: RunWorkspace, criteria: Criteria,

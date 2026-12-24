@@ -2,6 +2,7 @@ import json
 from datetime import date
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 import llama.cli as cli
@@ -702,3 +703,38 @@ def test_get_profile_plan_stops_after_shortlist(tmp_path: Path, monkeypatch):
     assert session_state(run_dir) == STATE_AWAITING
     assert "to approve & process:  llama run approve " in result.output
     assert "to discard:            llama run rm " in result.output
+
+
+@pytest.mark.parametrize("answer", ["none", "NONE ", "0"])
+def test_get_prune_none_keeps_pins_only(tmp_path, monkeypatch, answer):
+    ia = _fuzzy_setup(tmp_path, monkeypatch)
+    _save_fuzzy_profile(tmp_path, "folky", artists=["Galactic"])
+    asked = _artist_prompts(monkeypatch, answer)
+    seen = _capture_search(monkeypatch)
+    result = runner.invoke(cli.app, ["--config", str(tmp_path / "config.toml"),
+        "get", "--profile", "folky"])
+    assert result.exit_code == 0, result.output
+    assert asked == ["Search which artists? (comma-separated, empty = all, "
+                     "none = pinned only)"]
+    assert [a["identifier"] for a in seen["artists"]] == ["Galactic"]
+    assert "no valid selections" not in result.output
+    saved = json.loads(_run_artists(tmp_path).read_text())
+    assert [(a["identifier"], a["source"]) for a in saved] == [("Galactic", "pinned")]
+    assert ia.etree_queries  # the run went on to search
+
+
+def test_get_prune_none_without_pins_aborts(tmp_path, monkeypatch):
+    from llama.sessions import STATE_COMPLETE, session_state
+
+    ia = _fuzzy_setup(tmp_path, monkeypatch)
+    asked = _artist_prompts(monkeypatch, "none")
+    result = runner.invoke(cli.app, ["--config", str(tmp_path / "config.toml"),
+        "get", "folk 60s-70s", "--name", "np0"])
+    assert result.exit_code == 0, result.output
+    # no pins: the prompt does not offer the option, and asking for it says why it stops
+    assert asked == ["Search which artists? (comma-separated, empty = all)"]
+    assert "no pinned artists to keep" in result.output
+    assert ia.etree_queries == []
+    saved = json.loads((tmp_path / "runs" / "np0" / "artists.json").read_text())
+    assert len(saved) == 3  # artifact NOT overwritten
+    assert session_state(tmp_path / "runs" / "np0") == STATE_COMPLETE
