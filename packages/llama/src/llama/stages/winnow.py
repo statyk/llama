@@ -14,7 +14,7 @@ from llama.songs import GD_SHORTHAND
 from llama.status import detail, step
 from llama.structure import contains_sequence
 from llama.taperssection import Allowlist, is_synthetic
-from llama.ts_measure import catalogue_rates, percentile, show_rate
+from llama.ts_measure import FRESH_UPLOAD_DAYS, cohort_populations, show_percentile, show_rate
 from llama.util import cap_across_artists
 from llama.workspace import RunWorkspace, read_model_list, should_run, write_artifact
 
@@ -34,8 +34,10 @@ TS_PROMPT_BLOCK = f"""
 These shows come from archive.org's Taper's Section, not the Live Music Archive,
 and most have few or no listener reviews. Each carries "download_percentile": where
 the show's age-adjusted download rate (its best recording's downloads per day since
-upload) ranks within this artist's whole Taper's Section catalogue, 0-100. Most
-downloaders were not at the show, so treat it as non-attendee evidence. With no
+upload) ranks within this artist's whole Taper's Section catalogue, 0-100; for
+artists with enough of them, shows uploaded within {FRESH_UPLOAD_DAYS} days of the gig are
+ranked only against each other, since attendees and tour followers inflate their
+downloads. Most downloaders were not at the show, so treat it as non-attendee evidence. With no
 reviews, the baseline quality_score is download_percentile / 10 (85 -> 8.5). When
 "download_percentile" is null the show has no download evidence yet (its recordings
 are too new for archive.org's counter): the baseline is {TS_NO_EVIDENCE_BASELINE}. Reviews, where
@@ -65,10 +67,10 @@ def _is_ts(c: Candidate) -> bool:
     return is_synthetic(c.collection)
 
 
-def _ts_evidence(c: Candidate, rates: dict[str, float | None]) -> tuple:
-    """Sort key for a ts candidate: reviews where present, then its show rate
-    (-1 when it has no download evidence)."""
-    r = rates.get(c.performance_id)
+def _ts_evidence(c: Candidate, pct: dict[str, float | None]) -> tuple:
+    """Sort key for a ts candidate: reviews where present, then its download
+    percentile (cohort-aware; -1 when it has no download evidence)."""
+    r = pct.get(c.performance_id)
     return (sum(rec.num_reviews for rec in c.recordings), -1 if r is None else r)
 
 
@@ -102,17 +104,16 @@ def _ts_rates(ia, cache_dir: Path | None, allowlist: Allowlist | None,
         raise LlamaError(f"winnow: cannot score taperssection shows: {exc}") from exc
     rates: dict[str, float | None] = {}
     pct: dict[str, float | None] = {}
-    populations: dict[str, list[float]] = {}
+    populations: dict = {}
     for c in ts_cands:
         store = ts_items(index, c.collection)
         if c.collection not in populations:
-            populations[c.collection] = catalogue_rates(store, today)
+            populations[c.collection] = cohort_populations(store, today)
         items = store.get(c.date) or [
             {"downloads": r.downloads, "addeddate": r.addeddate} for r in c.recordings]
         r = show_rate(items, today)
         rates[c.performance_id] = r
-        pct[c.performance_id] = (None if r is None
-                                 else percentile(r, populations[c.collection]))
+        pct[c.performance_id] = show_percentile(c.date, items, populations[c.collection], today)
     return rates, pct
 
 
@@ -229,7 +230,7 @@ def run_winnow(
                     max_metadata_fetch, len(survivors))
         lma_pref = sorted([c for c in survivors if not _is_ts(c)], key=_evidence,
                           reverse=True)
-        ts_pref = sorted(ts_survivors, key=lambda c: _ts_evidence(c, ts_rate),
+        ts_pref = sorted(ts_survivors, key=lambda c: _ts_evidence(c, ts_pct),
                          reverse=True)
         lma_share, ts_share = split_sample(lma_pref, ts_pref, max_metadata_fetch)
         keep = set()

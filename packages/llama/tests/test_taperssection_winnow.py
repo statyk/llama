@@ -4,7 +4,7 @@ Offline: FakeProvider for the scorer and research, a fake IA for metadata and
 the taperssection scrape, `cache_dir` is tmp_path.
 """
 import json
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -230,11 +230,56 @@ def test_ts_sorted_by_rate_not_date(tmp_path: Path):
     assert sorted(p["performance_id"] for p in payload_of(scorer_prompts(fake)[0])) == sorted(keep)
 
 
-def test_ts_evidence_reviews_then_rate():
+def test_ts_evidence_reviews_then_percentile():
     c = ts_candidate("1997-11-22", reviews=2, n=2)
-    assert _ts_evidence(c, {"ts-phish/1997-11-22": 3.5}) == (4, 3.5)
+    assert _ts_evidence(c, {"ts-phish/1997-11-22": 87.5}) == (4, 87.5)
     assert _ts_evidence(c, {"ts-phish/1997-11-22": None}) == (4, -1)
     assert _ts_evidence(c, {}) == (4, -1)
+
+
+def _fresh_store():
+    """30 fresh 2025 shows (uploaded 2 days after, 200+i downloads) and nine
+    1990s archival shows (uploaded 2024-01-01, 10..90 downloads)."""
+    st = {}
+    for i in range(30):
+        d = date(2025, 1, 1) + timedelta(days=i)
+        st[d.isoformat()] = [item(f"f{d}", 200 + i, (d + timedelta(days=2)).isoformat())]
+    for i in range(9):
+        st[f"199{i}-05-05"] = [item(f"a{i}", 10 * (i + 1), "2024-01-01")]
+    return st
+
+
+def test_fresh_show_ranked_within_its_cohort(tmp_path: Path):
+    ts = [ts_candidate("2025-01-01"), ts_candidate("1998-05-05")]
+    ws, led = setup(tmp_path, ts)
+    store(tmp_path / "cache", _fresh_store())
+    fake = FakeProvider(completes=[assessments([c.performance_id for c in ts])],
+                        researches=["r"] * 2)
+    run_winnow(ws, fake, fake, FakeIA(), Criteria(query="q", collection="ts-phish"), led,
+               cache_dir=tmp_path / "cache", allowlist=AL, today=TODAY)
+    p = {x["performance_id"]: x for x in payload_of(scorer_prompts(fake)[0])}
+    assert p["ts-phish/1998-05-05"]["download_percentile"] == 100.0
+    assert p["ts-phish/2025-01-01"]["download_percentile"] == pytest.approx(100 / 30)
+
+
+def test_ts_rates_fallback_candidate_uses_cohort(tmp_path: Path):
+    c = ts_candidate("2025-03-15")
+    c.recordings[0].addeddate = "2025-03-17"
+    c.recordings[0].downloads = 60
+    store(tmp_path / "cache", _fresh_store())
+    rates, pct = winnow._ts_rates(FakeIA(), tmp_path / "cache", AL, [c], TODAY)
+    assert pct["ts-phish/2025-03-15"] == 0.0
+    assert rates["ts-phish/2025-03-15"] == pytest.approx(60 / (TODAY - date(2025, 3, 17)).days)
+
+
+def test_ts_sample_prefers_percentile_over_raw_rate(tmp_path: Path):
+    ts = [ts_candidate("2025-01-01"), ts_candidate("1998-05-05")]
+    ws, led = setup(tmp_path, ts)
+    store(tmp_path / "cache", _fresh_store())
+    fake = FakeProvider(completes=[assessments(["ts-phish/1998-05-05"])], researches=["r"])
+    run_winnow(ws, fake, fake, FakeIA(), Criteria(query="q", collection="ts-phish"), led,
+               max_metadata_fetch=1, cache_dir=tmp_path / "cache", allowlist=AL, today=TODAY)
+    assert [x["performance_id"] for x in payload_of(scorer_prompts(fake)[0])] == ["ts-phish/1998-05-05"]
 
 
 def test_ts_payload_and_prompt_block(tmp_path: Path):
@@ -264,6 +309,8 @@ def test_ts_payload_and_prompt_block(tmp_path: Path):
     assert len(recs[0]["description"]) == 600
     assert "download_percentile" in ts_prompt and "attribution" in ts_prompt
     assert "attribution" not in lma_prompt
+    assert "within 60 days of the gig" in ts_prompt
+    assert "within 60 days" not in lma_prompt
 
 
 def test_no_evidence_show_gets_null_percentile(tmp_path: Path):
