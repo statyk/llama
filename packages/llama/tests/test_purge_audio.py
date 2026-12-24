@@ -1,5 +1,6 @@
 """`catalog.purge_package_audio` -- deleting a delivered show's library audio
 once the station copy is verified, and refusing to delete anything otherwise."""
+import errno
 import json
 import os
 import shutil
@@ -408,3 +409,34 @@ def test_sync_fd_falls_back_to_fsync_without_fcntl(tmp_path: Path, monkeypatch):
     finally:
         os.close(fd)
     assert synced == [fd]
+
+
+def _ebadf_on_read_only(modes):
+    def sync(fd):
+        modes.append(_access_mode(fd))
+        if _access_mode(fd) == os.O_RDONLY:
+            raise OSError(errno.EBADF, "Bad file descriptor")
+    return sync
+
+
+def test_flush_retries_windows_ebadf(tmp_path: Path, monkeypatch):
+    # Windows FlushFileBuffers needs write access; the CRT says EBADF.
+    f = tmp_path / "f"
+    f.write_bytes(b"z")
+    modes = []
+    monkeypatch.setattr(catalog, "_WINDOWS", True)
+    monkeypatch.setattr(catalog, "_sync_fd", _ebadf_on_read_only(modes))
+    catalog._flush_to_disk(f)
+    assert modes == [os.O_RDONLY, os.O_WRONLY]
+
+
+def test_flush_ebadf_raises_off_windows(tmp_path: Path, monkeypatch):
+    f = tmp_path / "f"
+    f.write_bytes(b"z")
+    modes = []
+    monkeypatch.setattr(catalog, "_WINDOWS", False)
+    monkeypatch.setattr(catalog, "_sync_fd", _ebadf_on_read_only(modes))
+    with pytest.raises(OSError) as exc:
+        catalog._flush_to_disk(f)
+    assert exc.value.errno == errno.EBADF
+    assert modes == [os.O_RDONLY]

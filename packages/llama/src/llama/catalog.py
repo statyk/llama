@@ -4,6 +4,7 @@ State is never stored; it is derived from which artifacts exist plus the
 ledger, so it cannot go stale. Scan-on-demand — at this scale (~10^2 shows)
 a walk is milliseconds.
 """
+import errno
 import os
 import shutil
 from dataclasses import dataclass, field
@@ -188,6 +189,9 @@ def human_bytes(n: int) -> str:
     raise AssertionError("unreachable")
 
 
+_WINDOWS = os.name == "nt"
+
+
 def _sync_fd(fd: int) -> None:
     """macOS fsync only reaches the drive cache; F_FULLFSYNC goes through it.
     Windows has no fcntl module at all, so fsync there."""
@@ -212,13 +216,21 @@ def _flush_to_disk(path: Path) -> None:
     open succeeds but its flush is refused, the flush is retried once on a
     write-only fd -- no O_CREAT, no O_TRUNC, nothing written. A refused open,
     or a file that cannot be opened for writing, still raises, and the purge
-    deletes nothing."""
+    deletes nothing.
+
+    Windows refuses the same way: os.fsync there is FlushFileBuffers, which
+    needs write access, and the CRT reports the refusal as EBADF (not
+    PermissionError). Only on Windows does EBADF earn the retry; elsewhere it
+    means a bad fd and raises."""
     fd = os.open(path, os.O_RDONLY)
     try:
         _sync_fd(fd)
         return
     except PermissionError:
         pass
+    except OSError as exc:
+        if not (_WINDOWS and exc.errno == errno.EBADF):
+            raise
     finally:
         os.close(fd)
     fd = os.open(path, os.O_WRONLY)

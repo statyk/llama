@@ -38,8 +38,11 @@ def ffmpeg_major() -> int | None:
     (a git build reports `N-12345-g...`)."""
     if not HAVE_FFMPEG:
         return None
-    first = subprocess.run(["ffmpeg", "-version"], capture_output=True,
-                           text=True).stdout.split("\n", 1)[0]
+    try:
+        first = subprocess.run(["ffmpeg", "-version"], capture_output=True,
+                               text=True, timeout=10).stdout.split("\n", 1)[0]
+    except (OSError, subprocess.SubprocessError):  # runs at collection time
+        return None
     m = re.match(r"ffmpeg version n?(\d+)\.", first)
     return int(m.group(1)) if m else None
 
