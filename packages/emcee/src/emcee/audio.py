@@ -55,7 +55,11 @@ def detail(text: str) -> None:
 # round-trips per segment. On by default; `[tts] chunk = false` selects the
 # whole-segment path, which this code does not touch.
 
-_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
+# Whitespace after .!?, or after .!? inside a closing double quote when a new
+# sentence follows: scripts quote titles, so sentences end in `"Rebubula."`,
+# while `"Slipknot!" into` is mid-sentence.
+_SENTENCE_SPLIT_RE = re.compile(
+    r"(?<=[.!?])\s+|(?<=[.!?][\"\u201d])\s+(?=[\"\u201c]?[A-Z0-9])")
 _ABBREVIATIONS = {"mr.", "mrs.", "ms.", "dr.", "st.", "vs.", "jr.", "sr.",
                    "mt.", "ft.", "etc.", "inc.", "co.", "ave."}
 _DOTTED_ABBREV_RE = re.compile(r"(?:[A-Za-z]\.){2,}")
@@ -66,9 +70,10 @@ _CHUNK_SEP = "\x1f"
 
 
 def _split_sentences(text: str) -> list[str]:
-    """Pragmatic sentence splitter: split on .!? + whitespace, but don't
-    split after common abbreviations, single-letter initials, or decimals
-    (a digit immediately before/after the break). Short fragments (< ~20
+    """Pragmatic sentence splitter: split on .!? + whitespace (looking past
+    a closing double quote when a capital or digit follows), but don't split
+    after common abbreviations, single-letter initials, or decimals (a digit
+    immediately before/after the break). Short fragments (< ~20
     chars, e.g. "Dr." mis-split, or "Wow!" before a stray break) are merged
     with an adjacent sentence: a short *previous* chunk absorbs the next part,
     and a short *current* part (including a short trailing one like "Here's
@@ -96,7 +101,9 @@ def _split_sentences(text: str) -> list[str]:
     for part in raw_parts:
         if sentences:
             prev = sentences[-1]
-            prev_last_word = prev.rsplit(None, 1)[-1].lower() if prev else ""
+            # Without an opening quote, so `"St. Stephen"` is still an abbreviation.
+            prev_last_word = (re.sub(r"^[^A-Za-z0-9]+", "", prev.rsplit(None, 1)[-1]).lower()
+                              if prev else "")
             is_abbrev = prev_last_word in _ABBREVIATIONS
             is_initial = (len(prev_last_word) == 2 and prev_last_word[0].isalpha()
                          and prev_last_word[1] == ".")

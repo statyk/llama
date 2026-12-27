@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from emcee.speech_text import Lexicon, load_lexicon, normalize_for_speech
 
 
@@ -123,3 +125,48 @@ def test_footnote_strip_keeps_paragraph_breaks():
     # Chunking splits on blank lines; a mark opening a paragraph must not merge it.
     assert normalize_for_speech("One thought.\n\n* Another.", Lexicon.empty()) \
         == "One thought.\n\n Another."
+
+
+# --- a respelled name that ends in a period ("moe.") and the full stop
+
+MOE = Lexicon({"moe.": "moe", "slipknot!": "slipknot,"})
+
+
+@pytest.mark.parametrize("text, spoken", [
+    # The name's period is also the full stop: keep it.
+    ("That was moe. They closed with Rebubula.", "That was moe. They closed with Rebubula."),
+    ("That was moe.", "That was moe."),
+    ("That was moe.\n\nnext paragraph", "That was moe.\n\nnext paragraph"),
+    ('That was "moe." They closed.', 'That was "moe." They closed.'),
+    ("That was \u201cmoe.\u201d They closed.", "That was \u201cmoe.\u201d They closed."),
+    ('That was moe. "Rebubula" closed it.', 'That was moe. "Rebubula" closed it.'),
+    ("That was moe. \u00c9milie sang.", "That was moe. \u00c9milie sang."),
+    # Mid-sentence: the period belongs to the name alone.
+    ("A set by moe. from 2005.", "A set by moe from 2005."),
+    ("Here is moe.\nfrom Buffalo.", "Here is moe\nfrom Buffalo."),
+    ("So here is moe., on stage", "So here is moe, on stage"),
+    ("moe.'s own Al Schnier", "moe's own Al Schnier"),
+    ('the band "moe." from Buffalo', 'the band "moe" from Buffalo'),
+    # Never doubled.
+    ("That was moe.. They closed.", "That was moe. They closed."),
+    ("Was that moe.? They closed.", "Was that moe? They closed."),
+])
+def test_respelled_name_keeps_the_full_stop_only_at_a_sentence_end(text, spoken):
+    assert normalize_for_speech(text, MOE) == spoken
+
+
+def test_full_stop_rule_is_for_any_entry_that_drops_a_period():
+    lex = Lexicon({"Jr.": "Junior", "Inc.": "Inc.", "Etc.": "and so on,"})
+    assert normalize_for_speech("with Harry Connick Jr. Next up", lex) \
+        == "with Harry Connick Junior. Next up"
+    assert normalize_for_speech("Harry Connick Jr. played", lex) == "Harry Connick Junior played"
+    # A respelling that already ends in punctuation is the operator's choice.
+    assert normalize_for_speech("Monsters Inc. Next up", lex) == "Monsters Inc. Next up"
+    assert normalize_for_speech("Drums, etc. Next up", lex) == "Drums, and so on, Next up"
+
+
+def test_other_punctuation_entries_are_unchanged_by_the_full_stop_rule():
+    assert normalize_for_speech('"Slipknot!" into "Franklin\'s Tower." Then', MOE) \
+        == '"slipknot," into "Franklin\'s Tower." Then'
+    assert normalize_for_speech("They ended with Slipknot! Then", MOE) \
+        == "They ended with slipknot, Then"

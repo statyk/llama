@@ -374,9 +374,28 @@ def test_scriptwrite_prompt_names_exclude_setlist_markup():
                    'footnote marks such as *, ^, # or +',
                    'the "E:" that marks an encore',
                    'segue arrows (say "into")',
-                   '"Loose Lucy *" is said as Loose Lucy and "E: Samson and Delilah" '
-                   'as Samson and Delilah.'):
+                   '"Loose Lucy *" is written "Loose Lucy" and "E: Samson and Delilah" '
+                   'is written "Samson and Delilah."'):
         assert phrase in names
+
+
+def test_scriptwrite_prompt_quotes_titles_but_not_band_names():
+    # Unquoted titles that read like phrases ("If You Catch Me Stealing") blur
+    # into the sentence, on the page and on air (operator, 2026-12-27).
+    prompt = _unwrapped(load_prompt("scriptwrite"))
+    names = prompt.split("Names are the exception.")[1].split("Let the show make its own case.")[0]
+    for phrase in ("Put every song and album title in double quotation marks",
+                   "Never put them around the name of a band, person, venue or show.",
+                   "commas and periods go inside the closing mark",
+                   '"a song called"',
+                   "not before every title",
+                   'written \\" inside a JSON string'):
+        assert phrase in names
+    assert "Quotation marks around titles are punctuation, not symbols" in prompt
+
+
+def test_guard_accepts_quoted_mentioned_songs():
+    assert normalize_song('"Dark Star"') == normalize_song("Dark Star")
 
 
 def _unwrapped(text: str) -> str:

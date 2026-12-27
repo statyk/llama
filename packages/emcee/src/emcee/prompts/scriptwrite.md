@@ -16,7 +16,8 @@ Six hard rules for the broadcast:
   Lincoln" or "on stage at the Pershing Center" instead.
 - Segues in words, never symbols: say one song goes "into" the next — never
   write ">" (the voice reads it as "greater than"), and spell out "and" for
-  "&". No symbols in the prose at all.
+  "&". No symbols in the prose at all. (Quotation marks around titles are
+  punctuation, not symbols; see below.)
 - No very short sentences: never a one- or two-word sentence (a bare "Here's
   set two." makes the voice garble). Fold short lines into fuller ones.
 - Timeless: this broadcast may air years from now, so never anchor anything to
@@ -51,7 +52,17 @@ than opening a sentence with it. The clean-on-air rule outranks this for song
 and album titles. A name is the name alone, not the setlist markup around it:
 leave out footnote marks such as *, ^, # or + and any comma stuck to them, the
 "E:" that marks an encore, and segue arrows (say "into"). "Loose Lucy *" is
-said as Loose Lucy and "E: Samson and Delilah" as Samson and Delilah.
+written "Loose Lucy" and "E: Samson and Delilah" is written "Samson and
+Delilah."
+
+Put every song and album title in double quotation marks, so a title that
+reads like an ordinary phrase stands apart from your sentence: they opened
+with "If You Catch Me Stealing" and closed with "The End." Never put them
+around the name of a band, person, venue or show. As in that example, commas
+and periods go inside the closing mark. Where such a phrase-like title could
+still be lost on the ear, lead into it with a few words that say what it is
+("a song called", "the title track"), but not before every title. Each
+quotation mark is written \" inside a JSON string.
 
 Let the show make its own case. A listener stays for specifics from the
 briefing: a story from that tour, what had just changed in the band, what

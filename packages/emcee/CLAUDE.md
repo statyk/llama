@@ -405,3 +405,10 @@ else:                                                # this run's write: put it 
   `ValueError("no speech")` when no frame qualifies. `finish_take` = trim, then `normalize_speech`
   (gain clamped to +/-10 dB, so a take whose active level is below -30 dBFS will not reach
   `TARGET_DB`).
+- **Titles and full stops** (2026-12-27): the scriptwrite prompt puts song and album titles in
+  double quotes, never band names, so sentences end in `"Rebubula."`; `audio._split_sentences`
+  therefore looks past a closing double quote, only when a capital or digit follows (`"Slipknot!"
+  into` is mid-sentence). `Lexicon._respell` keeps a dropped period (`moe.,moe,`) at a sentence end;
+  a capitalized word straight after a mid-sentence name is its known wrong guess (`the moe.
+  Halloween show`), so an abbreviation that precedes names (`St.,Saint`) is written as the whole
+  phrase instead (README "Pronunciations").

@@ -561,6 +561,17 @@ the same); `--tts-model` needs `--tts mlx_audio` and defaults to the presenter's
 `tts_model`. A preset voice does not carry to another backend (use `--voice`),
 nor a clone to elevenlabs; mlx_audio needs a clip and its transcript.
 
+**Pronunciations.** `~/.emcee/pronunciations.csv` (`written,spoken,note`) adds to
+and overrides the built-in respellings, for every presenter and every render
+except `say --raw`. The written form matches whole words or phrases, in any
+case, punctuation included; the longest entry wins, and an entry containing a
+comma goes in double quotes. An entry that drops a name's own period
+(`moe.,moe,`) still keeps it where it also ends the sentence: before a
+capitalized word, a paragraph break or the end of the text. So "the moe.
+Halloween show" gets a stray stop. An abbreviation that usually comes before a
+name would guess wrong most of the time, so write those as the whole phrase: `St. Louis,Saint Louis,` rather than `St.,Saint,`. An entry changes only
+clips voiced after it is added.
+
 Voice sources are mutually exclusive (`--clone` / `--voice` / `--presenter`);
 with none of them the house `[tts] voice`/`voice_clone` reads it. The bed
 resolves as a voiced package's does — the presenter's own bed, else
