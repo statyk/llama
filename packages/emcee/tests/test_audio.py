@@ -105,6 +105,19 @@ def test_split_after_a_quoted_title_that_ends_the_sentence(close, open_):
     assert _split_sentences(f"{first} {second} {third}") == [first, second, third]
 
 
+@pytest.mark.parametrize("title", [
+    '"St. Stephen"', "\u201cSt. Stephen\u201d", '"Mr. Charlie"', '"B. Goode Boogie"',
+])
+def test_split_keeps_a_quoted_title_that_opens_with_an_abbreviation(title):
+    text = f"They leaned hard into {title} before anyone had caught a breath that night."
+    assert _split_sentences(text) == [text]
+
+
+def test_split_after_a_quoted_title_before_a_sentence_opening_with_a_year():
+    first, second = 'They closed the first set with "Rebubula."', "1998 was the year they wrote it."
+    assert _split_sentences(f"{first} {second}") == [first, second]
+
+
 def test_split_leaves_a_title_ending_in_punctuation_mid_sentence():
     text = 'They ran "Slipknot!" into "Franklin\'s Tower" without a single pause.'
     assert _split_sentences(text) == [text]

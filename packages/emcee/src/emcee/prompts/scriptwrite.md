@@ -52,7 +52,8 @@ than opening a sentence with it. The clean-on-air rule outranks this for song
 and album titles. A name is the name alone, not the setlist markup around it:
 leave out footnote marks such as *, ^, # or + and any comma stuck to them, the
 "E:" that marks an encore, and segue arrows (say "into"). "Loose Lucy *" is
-said as Loose Lucy and "E: Samson and Delilah" as Samson and Delilah.
+written "Loose Lucy" and "E: Samson and Delilah" is written "Samson and
+Delilah."
 
 Put every song and album title in double quotation marks, so a title that
 reads like an ordinary phrase stands apart from your sentence: they opened

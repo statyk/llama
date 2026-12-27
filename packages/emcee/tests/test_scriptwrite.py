@@ -374,8 +374,8 @@ def test_scriptwrite_prompt_names_exclude_setlist_markup():
                    'footnote marks such as *, ^, # or +',
                    'the "E:" that marks an encore',
                    'segue arrows (say "into")',
-                   '"Loose Lucy *" is said as Loose Lucy and "E: Samson and Delilah" '
-                   'as Samson and Delilah.'):
+                   '"Loose Lucy *" is written "Loose Lucy" and "E: Samson and Delilah" '
+                   'is written "Samson and Delilah."'):
         assert phrase in names
 
 

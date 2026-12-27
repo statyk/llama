@@ -567,9 +567,9 @@ except `say --raw`. The written form matches whole words or phrases, in any
 case, punctuation included; the longest entry wins, and an entry containing a
 comma goes in double quotes. An entry that drops a name's own period
 (`moe.,moe,`) still keeps it where it also ends the sentence: before a
-capitalized word, a paragraph break or the end of the text. That guess is wrong
-for an abbreviation that comes before a name, so write those as the whole
-phrase: `St. Louis,Saint Louis,` rather than `St.,Saint,`. An entry changes only
+capitalized word, a paragraph break or the end of the text. So "the moe.
+Halloween show" gets a stray stop. An abbreviation that usually comes before a
+name would guess wrong most of the time, so write those as the whole phrase: `St. Louis,Saint Louis,` rather than `St.,Saint,`. An entry changes only
 clips voiced after it is added.
 
 Voice sources are mutually exclusive (`--clone` / `--voice` / `--presenter`);

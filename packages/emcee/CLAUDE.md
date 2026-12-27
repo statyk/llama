@@ -409,5 +409,6 @@ else:                                                # this run's write: put it 
   double quotes, never band names, so sentences end in `"Rebubula."`; `audio._split_sentences`
   therefore looks past a closing double quote, only when a capital or digit follows (`"Slipknot!"
   into` is mid-sentence). `Lexicon._respell` keeps a dropped period (`moe.,moe,`) at a sentence end;
-  its one known wrong guess is an abbreviation before a name (`St.,Saint`), which is written as the
-  whole phrase instead (README "Pronunciations").
+  a capitalized word straight after a mid-sentence name is its known wrong guess (`the moe.
+  Halloween show`), so an abbreviation that precedes names (`St.,Saint`) is written as the whole
+  phrase instead (README "Pronunciations").

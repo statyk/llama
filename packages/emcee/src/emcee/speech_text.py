@@ -52,8 +52,8 @@ class Lexicon:
     sentence, and dropping its period there runs two sentences together. When
     the respelling ends in a letter or digit and the text reads as a sentence
     end (`_AFTER_FULL_STOP`), the period is kept. A capital letter is the only
-    mid-paragraph evidence, so an abbreviation that precedes a name guesses
-    wrong ("St.,Saint" gives "Saint. Louis"): write such an entry as the whole
+    mid-paragraph evidence, so "the moe. Halloween show" gets a stray stop, and
+    an abbreviation that usually precedes a name mostly guesses wrong ("St.,Saint" gives "Saint. Louis"): write such an entry as the whole
     phrase ("St. Louis,Saint Louis"), which the rule never touches.
     """
 
