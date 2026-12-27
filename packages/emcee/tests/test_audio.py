@@ -96,6 +96,20 @@ def test_split_merges_short_trailing_fragment_backward():
     assert _split_sentences(text) == [text]
 
 
+@pytest.mark.parametrize("close, open_", [('"', '"'), ("\u201d", "\u201c")])
+def test_split_after_a_quoted_title_that_ends_the_sentence(close, open_):
+    # Scripts quote titles, with the period inside the closing mark.
+    first = f"They closed the first set with {open_}Rebubula.{close}"
+    second = f"{open_}Wind It Up{close} opened the second one that night."
+    third = "Then the band came back for an encore."
+    assert _split_sentences(f"{first} {second} {third}") == [first, second, third]
+
+
+def test_split_leaves_a_title_ending_in_punctuation_mid_sentence():
+    text = 'They ran "Slipknot!" into "Franklin\'s Tower" without a single pause.'
+    assert _split_sentences(text) == [text]
+
+
 def test_split_single_sentence():
     assert _split_sentences("Just one sentence here, folks.") == [
         "Just one sentence here, folks."]

@@ -36,12 +36,25 @@ _TRAILING_MARKS = re.compile(r"[ \t]*[*^\u2020\u2021]+(?!\w)")
 _LEADING_MARKS = re.compile(r"[*^\u2020\u2021]+")
 _ENCORE_PREFIX = re.compile(r"(?<!\w)E:[ \t]+(?=[A-Z])")
 _MULTISPACE = re.compile(r"[ \t]{2,}")
+# What follows a name whose own period also ends the sentence: optional closing
+# quotes or brackets, then the end of the text, a paragraph break, or a
+# capitalized word (group 1, checked with isupper so accents count).
+_AFTER_FULL_STOP = re.compile(
+    r"[\"'\u201d\u2019)\]]*(?:\s*\Z|[ \t\r]*\n[ \t\r]*\n|\s+[\"'\u201c\u2018(\[]*(\w))")
 
 
 class Lexicon:
     """Written-form -> spoken-form respellings, matched case-insensitively on
     whole words/phrases. Respelling is spoken-only, so case of the replacement
     is irrelevant; the value is substituted verbatim.
+
+    One exception: a written form ending in a period ("moe.") may also end the
+    sentence, and dropping its period there runs two sentences together. When
+    the respelling ends in a letter or digit and the text reads as a sentence
+    end (`_AFTER_FULL_STOP`), the period is kept. A capital letter is the only
+    mid-paragraph evidence, so an abbreviation that precedes a name guesses
+    wrong ("St.,Saint" gives "Saint. Louis"): write such an entry as the whole
+    phrase ("St. Louis,Saint Louis"), which the rule never touches.
     """
 
     def __init__(self, entries: dict[str, str]):
@@ -67,7 +80,15 @@ class Lexicon:
     def apply(self, text: str) -> str:
         if self._pattern is None:
             return text
-        return self._pattern.sub(lambda m: self._lower[m.group(0).lower()], text)
+        return self._pattern.sub(self._respell, text)
+
+    def _respell(self, m: "re.Match[str]") -> str:
+        spoken = self._lower[m.group(0).lower()]
+        if m.group(0).endswith(".") and spoken[-1:].isalnum():
+            after = _AFTER_FULL_STOP.match(m.string, m.end())
+            if after and (after.group(1) is None or after.group(1).isupper()):
+                return spoken + "."
+        return spoken
 
 
 def normalize_for_speech(text: str, lexicon: Lexicon) -> str:

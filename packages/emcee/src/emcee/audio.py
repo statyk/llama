@@ -55,7 +55,11 @@ def detail(text: str) -> None:
 # round-trips per segment. On by default; `[tts] chunk = false` selects the
 # whole-segment path, which this code does not touch.
 
-_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
+# Whitespace after .!?, or after .!? inside a closing double quote when a new
+# sentence follows: scripts quote titles, so sentences end in `"Rebubula."`,
+# while `"Slipknot!" into` is mid-sentence.
+_SENTENCE_SPLIT_RE = re.compile(
+    r"(?<=[.!?])\s+|(?<=[.!?][\"\u201d])\s+(?=[\"\u201c]?[A-Z0-9])")
 _ABBREVIATIONS = {"mr.", "mrs.", "ms.", "dr.", "st.", "vs.", "jr.", "sr.",
                    "mt.", "ft.", "etc.", "inc.", "co.", "ave."}
 _DOTTED_ABBREV_RE = re.compile(r"(?:[A-Za-z]\.){2,}")
@@ -66,8 +70,8 @@ _CHUNK_SEP = "\x1f"
 
 
 def _split_sentences(text: str) -> list[str]:
-    """Pragmatic sentence splitter: split on .!? + whitespace, but don't
-    split after common abbreviations, single-letter initials, or decimals
+    """Pragmatic sentence splitter: split on .!? + whitespace (looking past
+    a closing double quote when a capital or digit follows), but don't split after common abbreviations, single-letter initials, or decimals
     (a digit immediately before/after the break). Short fragments (< ~20
     chars, e.g. "Dr." mis-split, or "Wow!" before a stray break) are merged
     with an adjacent sentence: a short *previous* chunk absorbs the next part,
