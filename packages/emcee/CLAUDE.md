@@ -255,7 +255,9 @@ else:                                                # this run's write: put it 
   per-segment cache, `[tts] chunk`, and `[tts] bed` instrumental-bed mixing
   llama used to have) → assemble `broadcast.m3u` → atomically rewrite the
   manifest's `dj_notes`/`dj_audio` blocks last (`dj_audio` records `presenter`, `profile`, `profile_source`, `tts` (`backend`/`model`/`voice`), `voiced_on`, `voiced_before` and `title` (the program's current `[assign.profiles.<p>] title`, null when none; always the LAST key, so the title backfill (emcee retitle) appends it in the same position); `profile`/`profile_source`/`tts` are required in `DJAudioBlock`, the two dates optional, always serialized (`voiced_on` is the local `YYYY-MM-DD` the newest clip was rendered: `process_package` sets it to today and clears `voiced_before` when `rendered` is non-empty, else carries both from the raw block `_process_one` read before the clear; adopted clips never enter `rendered`, and a failed attempt clears `dj_audio`, so its retry carries nothing: both null, no invented date; llama's `DJAudio` has both as optional fields), so a legacy block must never be round-tripped through the model: update it as a raw dict), in place, in the package
-  directory llama delivered (`package_io.py:rewrite_manifest`).
+  directory llama delivered (`package_io.py:rewrite_manifest`). `workspace.py`'s
+  atomic writers leave files 0644, not mkstemp's 0600: the playout host reads the
+  station over NFS as another user.
   Chunked clips are packed by paragraph at `[tts] chunk_chars` (default 250; a chunk never ends inside a sentence) and exact-silence gaps are filled with the clip's own room tone (`[tts] room_tone`, default on); the scriptwriter writes paragraphs.
   Chunked and bed-active clips are loudness-normalized per chunk/segment
   before the gap and the bed mix (`tts/loudness.py`: −20 dBFS speech-active,

@@ -5,6 +5,8 @@ manifest key other than `dj_notes`/`dj_audio` before and after a rewrite.
 """
 
 import json
+import os
+import stat
 
 import pytest
 
@@ -172,3 +174,17 @@ def test_rewrite_manifest_preserves_awaiting_fix(tmp_path):
     mark = json.loads(pkg.manifest_path.read_text())["awaiting_fix"]
     rewrite_manifest(pkg, dj_notes=None, dj_audio=None)
     assert json.loads(pkg.manifest_path.read_text())["awaiting_fix"] == mark
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes")
+def test_atomic_write_is_readable_by_other_users(tmp_path):
+    """The playout host reads the station over NFS as another user, and mkstemp
+    makes the temp 0600."""
+    target = tmp_path / "manifest.json"
+    target.write_text("old")
+    target.chmod(0o600)
+
+    atomic_write_text(target, "new")
+
+    assert target.read_text() == "new"
+    assert stat.S_IMODE(target.stat().st_mode) == 0o644
