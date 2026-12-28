@@ -7,7 +7,7 @@ weekly figures are slices of that one projection.  Lengths are ESTIMATES only.
 STRICTLY READ-ONLY toward the library: manifests and clip headers are read, no
 audio is decoded, nothing is written there.
 
-    python measure_scheduler.py --root /Volumes/media/lma-radio/delivered \\
+    python measure_scheduler.py --root /Volumes/lma-radio/delivered \\
         --clock clock-a.toml --weeks 50 --library delivered --no-interstitials --out a.json
 
 The projection starts at frame 0 = the nominal start of the first clock

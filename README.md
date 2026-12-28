@@ -1019,7 +1019,7 @@ cat > ~/Library/LaunchAgents/com.lma-radio.emcee-pieces.plist <<EOF
   <array>
     <string>$HOME/.venvs/emcee-pieces/bin/emcee</string>
     <string>pieces</string>
-    <string>/Volumes/media/lma-radio/delivered/interstitials/pieces</string>
+    <string>/Volumes/lma-radio/delivered/interstitials/pieces</string>
     <string>--presenter</string><string>roydemure</string>
   </array>
   <key>StartInterval</key><integer>900</integer>

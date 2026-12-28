@@ -6,7 +6,7 @@ Reproduction and Pass bar; audio-check plan Task 11).
 
 Runs a llama binary's hidden `_audio-check FILE` over the 145 labelled tracks of the spike
 evidence (`docs/superpowers/2026-11-14-audio-check-evidence/`), read READ-ONLY from the
-station share (`<share>/<slug>/audio/<file>`, default `/Volumes/media/lma-radio/delivered`).
+station share (`<share>/<slug>/audio/<file>`, default `/Volumes/lma-radio/delivered`).
 The set is assembled from the three sample files (`sample.json`, `sample2.json`,
 `sample3.json`; 142 distinct station files) plus the 3 `Silence` rows of `population2.tsv`
 that no round sampled; the script refuses (exit 2) unless it assembles exactly 145.
@@ -49,7 +49,7 @@ from audio_check_population import (  # noqa: E402
 
 EVIDENCE = (Path(__file__).resolve().parent.parent / "docs" / "superpowers"
             / "2026-11-14-audio-check-evidence")
-DEFAULT_SHARE = Path("/Volumes/media/lma-radio/delivered")
+DEFAULT_SHARE = Path("/Volumes/lma-radio/delivered")
 EXPECTED_TRACKS = 145
 SAMPLES = ("sample.json", "sample2.json", "sample3.json")
 GROUP_DROPS = "drops"

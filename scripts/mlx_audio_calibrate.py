@@ -22,7 +22,7 @@ STT model), and the comparison in `analyse`.
     ./.venv/bin/python scripts/mlx_audio_calibrate.py --url http://127.0.0.1:8781 \\
         --stt-model <primary stt model> [--stt-model <another>] --clips-dir <scratch dir> \\
         --out docs/superpowers/2026-10-12-mlx-audio-calibration-data.json \\
-        [--voxtral] [--server-pid PID] [--station-root /Volumes/media/lma-radio/delivered]
+        [--voxtral] [--server-pid PID] [--station-root /Volumes/lma-radio/delivered]
 
 Any mlx model, any sampling (--model is the SERVER id: a path for Higgs). Higgs:
 
@@ -1081,7 +1081,7 @@ def main(argv: list[str] | None = None) -> None:
                          "primary --stt-model while the TTS model is still loaded")
     ap.add_argument("--voxtral", action="store_true")
     ap.add_argument("--server-pid", type=int, default=None)
-    ap.add_argument("--station-root", default="/Volumes/media/lma-radio/delivered")
+    ap.add_argument("--station-root", default="/Volumes/lma-radio/delivered")
     ap.add_argument("--clips-dir", default=None, help="scratch dir for every unit's WAV")
     ap.add_argument("--reuse", action="store_true",
                     help="resume from --out's saved units; render only what is missing")

@@ -117,11 +117,26 @@ developers.cloudflare.com are the authority if they drift again).
    (your monthly ceiling, phase 2's `monthly_budget_usd`, minus $5; it is not a transmitter config key, so do not add it to `config.toml`) — they exclude subscription fees, and are next-day and
    informational only.
 
+## The Mac's station mount (NFS)
+
+llama's `delivery_path`, emcee's `[station] root` and the `emcee pieces` launchd job use
+`/Volumes/lma-radio/delivered/`, an NFSv3 mount of the NAS's `lma-radio` folder. SMB stays
+mounted for Finder. `emcee status` took 2-3 minutes over SMB and about 6 s over NFS.
+
+- A root LaunchDaemon mounts it at boot and re-checks every minute, with options
+  `vers=3,resvport,nfc,intr,nobrowse`. The mount point must stay root-owned: `llama deliver`
+  creates missing folders, so a user-owned one would take a delivery while the share is down.
+- The NAS export maps the Mac (by IP address) to the admin account, and the folder's ACL must
+  name that account with write access. macOS believes the server's access answer, which follows
+  the ACL entries; a missing entry reads as "Permission denied" on every write.
+- hugo reads as a different user, so station files must be 0644. llama and emcee write them so
+  from 2.27.2; do not run an older binary against this mount.
+
 ## 3. transmitter on hugo
 
 1. Clone the repo; `python3 -m venv ~/.venvs/transmitter && ~/.venvs/transmitter/bin/pip install -e <repo>/packages/transmitter`.
 2. On the share, once: `touch /nfs/media/<station>/.station-root` (create it from the
-   Mac side on the SMB path if hugo's mount is read-only). Without the marker, `plan`
+   Mac side if hugo's mount is read-only). Without the marker, `plan`
    refuses — a down NFS mount is an empty directory on hugo.
 3. `transmitter config init`, then edit the config file, always
    `$TRANSMITTER_ROOT/config.toml` when that is set, else `~/.transmitter/config.toml`:
@@ -566,7 +581,7 @@ Copy-paste workflow:
 1. On hugo, export the scripts still missing audio: `transmitter announcements [--clock FILE] --export <dir>` (writes `ann-<id>.txt`; pass `--clock draft.toml` to voice a draft clock's announcements before moving it into place, so new blocks are announced from the first occurrence; without `--export` it lists what the clock needs, present or missing, over `--days`, default 8). Copy the files to the Mac's interstitials folder.
 2. On the Mac, voice them:
    ```
-   cd /Volumes/media/lma-radio/delivered/interstitials && for f in ann-*.txt; do [ -e "${f%.txt}.mp3" ] || emcee say "$f"; done
+   cd /Volumes/lma-radio/delivered/interstitials && for f in ann-*.txt; do [ -e "${f%.txt}.mp3" ] || emcee say "$f"; done
    ```
    The `-e` test skips scripts already voiced: re-voicing costs TTS spend, takes the clip out of the pool for the quiet period, and re-plans unencoded rows that use it. `emcee say` mixes the house `[tts] bed` under the clip unless given `--no-bed`; that is the operator's choice.
 3. A clip is used only once it is older than the quiet period (`[station] quiet_minutes`, default 10), so a half-written file is never picked up.
