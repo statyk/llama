@@ -2754,13 +2754,13 @@ def _overlay_package(pkg: Path, out: Path) -> None:
     user, and over NFS a chmod on it is refused."""
     from uuid import uuid4
 
-    out.mkdir(exist_ok=True)
+    def unreadable(exc: OSError) -> NoReturn:
+        raise exc
+
     files = []
-    for src in sorted(pkg.rglob("*")):
-        if src.is_dir():
-            (out / src.relative_to(pkg)).mkdir(exist_ok=True)
-        else:
-            files.append(src)
+    for d, _, names in os.walk(pkg, followlinks=True, onerror=unreadable):
+        (out / Path(d).relative_to(pkg)).mkdir(exist_ok=True)
+        files += [Path(d) / name for name in names]
     for src in sorted(files, key=lambda p: p == pkg / "manifest.json"):
         dst = out / src.relative_to(pkg)
         tmp = dst.with_name(f".deliver-{uuid4().hex}.tmp")

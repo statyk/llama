@@ -45,7 +45,8 @@ SIGHUP inside the hold emcee releases the lock and exits at once
 temp for every station write that is a temp plus rename (emcee's own, llama's
 clear-mark and bulk-apply marks): keep them that way. Two are not, and there
 SIGTERM acts like SIGKILL minus the stuck lock: llama deliver's overlay copy
-(`shutil.copytree` into the live package; a truncated manifest or audio file)
+(one rename per file into the live package, the manifest last: a mix of old and
+new files, never a truncated one)
 and its replace path's two renames (an exit between them leaves no package,
 only the `.<slug>.old-*`/`.<slug>.deliver-*` siblings). SIGKILL or power
 loss leaves the lock; nothing breaks or expires it, so clear it with `emcee

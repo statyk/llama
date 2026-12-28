@@ -140,3 +140,35 @@ def test_overlay_failure_keeps_the_old_file_and_leaves_no_temp(
 
     assert (dest / SLUG / "manifest.json").read_bytes() == before
     assert not [p for p in (dest / SLUG).rglob("*") if p.name.startswith(".")]
+
+
+def test_overlay_writes_the_manifest_last(tmp_path: Path, monkeypatch):
+    ws = build_ready(tmp_path, SLUG)
+    (ws.package_dir / "zz-notes.md").write_text("sorts after the manifest")
+    order = []
+    real = os.replace
+
+    def replace(src, dst):
+        order.append(Path(dst).name)
+        real(src, dst)
+
+    monkeypatch.setattr(os, "replace", replace)
+    out = tmp_path / "out"
+    cli._overlay_package(ws.package_dir, out)
+
+    assert "zz-notes.md" in order
+    assert order[-1] == "manifest.json"
+
+
+def test_overlay_raises_on_a_package_folder_it_cannot_read(tmp_path: Path):
+    ws = build_ready(tmp_path, SLUG)
+    audio = ws.package_dir / "audio"
+    audio.chmod(0)
+    try:
+        if os.access(audio, os.R_OK):
+            pytest.skip("running as root")
+        with pytest.raises(PermissionError):
+            cli._overlay_package(ws.package_dir, tmp_path / "out")
+    finally:
+        audio.chmod(0o755)
+    assert not (tmp_path / "out" / "manifest.json").exists()
