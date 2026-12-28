@@ -25,10 +25,10 @@ cleanup does not run. For the writes that are a temp file plus an atomic
 rename (emcee's manifest and clip writes, `emcee retitle`, llama's
 clear-mark and bulk_apply's mark and unmark) an exit mid-sequence leaves at
 most a stray temp file, as SIGKILL would, but without the stuck lock. Two
-station writes are NOT atomic renames, and there an exit behaves like
-SIGKILL minus the stuck lock: llama deliver's overlay copy
-(`shutil.copytree(..., dirs_exist_ok=True)` straight into the live package,
-which can leave a truncated manifest or audio file) and its replace path's
+station writes are NOT one atomic rename, and there an exit behaves like
+SIGKILL minus the stuck lock: llama deliver's overlay copy (one rename per
+file into the live package, the manifest last, so an exit can leave a mix of
+old and new files but never a truncated one) and its replace path's
 two renames (destination moved aside, then the staged copy renamed in; an
 exit between them leaves no package at the destination, only the
 `.<slug>.old-*` and `.<slug>.deliver-*` siblings). Keep every other station

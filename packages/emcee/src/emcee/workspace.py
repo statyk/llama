@@ -20,7 +20,9 @@ def atomic_write_text(path: Path, text: str) -> None:
 
 def atomic_write_bytes(path: Path, data: bytes, *, fsync: bool = False) -> None:
     """Unique temp + rename. `fsync=True` flushes the temp to disk before the
-    rename, so a crash leaves the old file or the new one, never a torn one."""
+    rename, so a crash leaves the old file or the new one, never a torn one.
+    The result is 0644 (mkstemp makes the temp 0600): the playout host reads the
+    station over NFS as another user."""
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
     try:
@@ -29,6 +31,7 @@ def atomic_write_bytes(path: Path, data: bytes, *, fsync: bool = False) -> None:
             if fsync:
                 f.flush()
                 os.fsync(f.fileno())
+        os.chmod(tmp, 0o644)
         os.replace(tmp, path)
     except BaseException:
         try:

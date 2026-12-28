@@ -1,5 +1,6 @@
 import dataclasses
 import json
+import os
 import re
 import shutil
 import sys
@@ -2738,6 +2739,39 @@ def _track_filenames(manifest: dict) -> list | None:
     return [t.get("filename") for t in tracks]
 
 
+def _copy_readable(src: str, dst: str) -> str:
+    """`shutil.copy2`, then 0644: library artifacts are 0600 (mkstemp), and the
+    playout host reads the station over NFS as another user."""
+    shutil.copy2(src, dst)
+    os.chmod(dst, 0o644)
+    return dst
+
+
+def _overlay_package(pkg: Path, out: Path) -> None:
+    """Copy `pkg` over `out`, keeping files only `out` has. Each file is a
+    temp plus a rename, the manifest last. Never writes in place or touches an
+    existing entry's mode: a package delivered over SMB belongs to another NAS
+    user, and over NFS a chmod on it is refused."""
+    from uuid import uuid4
+
+    def unreadable(exc: OSError) -> NoReturn:
+        raise exc
+
+    files = []
+    for d, _, names in os.walk(pkg, followlinks=True, onerror=unreadable):
+        (out / Path(d).relative_to(pkg)).mkdir(exist_ok=True)
+        files += [Path(d) / name for name in names]
+    for src in sorted(files, key=lambda p: p == pkg / "manifest.json"):
+        dst = out / src.relative_to(pkg)
+        tmp = dst.with_name(f".deliver-{uuid4().hex}.tmp")
+        try:
+            _copy_readable(str(src), str(tmp))
+            os.replace(tmp, dst)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+
+
 def _replace_destination(pkg: Path, out: Path, target_dir: Path) -> None:
     """Swap a fresh copy of `pkg` in for `out` wholesale: stage a sibling
     temp copy, move the old destination aside, rename the copy into place,
@@ -2749,7 +2783,7 @@ def _replace_destination(pkg: Path, out: Path, target_dir: Path) -> None:
     tmp = target_dir / f".{out.name}.deliver-{uuid4().hex}"
     old = target_dir / f".{out.name}.old-{uuid4().hex}"
     try:
-        shutil.copytree(pkg, tmp)
+        shutil.copytree(pkg, tmp, copy_function=_copy_readable)
         out.rename(old)
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -2877,7 +2911,7 @@ def _deliver_locked(show_ws, slug: str, out: Path, target_dir: Path,
                                  or dest_files != _track_filenames(manifest))):
         _replace_destination(pkg, out, target_dir)
     else:
-        shutil.copytree(pkg, out, dirs_exist_ok=True)
+        _overlay_package(pkg, out)
     return manifest
 
 
