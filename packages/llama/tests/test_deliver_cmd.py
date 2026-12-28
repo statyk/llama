@@ -1182,7 +1182,7 @@ def test_deliver_lock_spans_the_destination_read_through_the_copy(
     seen: list = []
     _spy_held(monkeypatch, cli, "_read_destination_manifest", dest, seen)
     _spy_held(monkeypatch, cli, "_replace_destination", dest, seen)
-    _spy_held(monkeypatch, shutil, "copytree", dest, seen)
+    _spy_held(monkeypatch, cli, "_copy_readable", dest, seen)
     commands = []
     real_acquire = station_lock.acquire
     monkeypatch.setattr(station_lock, "acquire", lambda p, *, command: (
@@ -1194,7 +1194,7 @@ def test_deliver_lock_spans_the_destination_read_through_the_copy(
     names = [n for n, _ in seen]
     assert names[0] == "_read_destination_manifest"
     assert ("_replace_destination" in names) == (case == "replace")
-    assert "copytree" in names
+    assert "_copy_readable" in names
     assert all(held for _, held in seen), seen
     assert commands == [f"llama deliver {SLUG}"]
     assert not _lock_at(dest).exists()

@@ -87,3 +87,56 @@ def test_replacing_a_voiced_copy_is_readable(tmp_path: Path):
 
     assert json.loads(mf.read_text()).get("dj_audio") is None
     _assert_all_readable(dest / SLUG)
+
+
+def test_overlay_never_changes_the_mode_of_a_file_it_does_not_own(
+        tmp_path: Path, monkeypatch):
+    """Packages delivered over SMB belong to another NAS user: over NFS their
+    contents can be written, but chmod (so copystat too) is EPERM."""
+    build_ready(tmp_path, SLUG)
+    dest = tmp_path / "inbox"
+    _deliver(tmp_path, dest)
+    out = dest / SLUG
+    (out / "extra.txt").write_text("keep me")
+    foreign = {p.stat().st_ino for p in [out, *out.rglob("*")]}
+    ws = build_ready(tmp_path, SLUG)
+    (ws.package_dir / "briefing.md").write_text("re-delivered")
+    _make_private(ws.package_dir)
+    real = os.chmod
+
+    def chmod(path, mode, **kw):
+        if os.stat(path).st_ino in foreign:
+            raise PermissionError(1, "Operation not permitted", str(path))
+        real(path, mode, **kw)
+
+    monkeypatch.setattr(os, "chmod", chmod)
+    _deliver(tmp_path, dest)
+    monkeypatch.undo()
+
+    assert (out / "briefing.md").read_text() == "re-delivered"
+    assert (out / "extra.txt").read_text() == "keep me"
+    assert not [p for p in out.rglob("*") if p.name.startswith(".")]
+    _assert_all_readable(out)
+
+
+def test_overlay_failure_keeps_the_old_file_and_leaves_no_temp(
+        tmp_path: Path, monkeypatch):
+    build_ready(tmp_path, SLUG)
+    dest = tmp_path / "inbox"
+    _deliver(tmp_path, dest)
+    before = (dest / SLUG / "manifest.json").read_bytes()
+    build_ready(tmp_path, SLUG)
+    real = cli._copy_readable
+
+    def torn(src, dst):
+        if Path(src).name == "manifest.json":
+            Path(dst).write_text("{ torn")
+            raise OSError("disk full")
+        return real(src, dst)
+
+    monkeypatch.setattr(cli, "_copy_readable", torn)
+    with pytest.raises(AssertionError):
+        _deliver(tmp_path, dest)
+
+    assert (dest / SLUG / "manifest.json").read_bytes() == before
+    assert not [p for p in (dest / SLUG).rglob("*") if p.name.startswith(".")]

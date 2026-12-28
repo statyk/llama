@@ -2747,6 +2747,31 @@ def _copy_readable(src: str, dst: str) -> str:
     return dst
 
 
+def _overlay_package(pkg: Path, out: Path) -> None:
+    """Copy `pkg` over `out`, keeping files only `out` has. Each file is a
+    temp plus a rename, the manifest last. Never writes in place or touches an
+    existing entry's mode: a package delivered over SMB belongs to another NAS
+    user, and over NFS a chmod on it is refused."""
+    from uuid import uuid4
+
+    out.mkdir(exist_ok=True)
+    files = []
+    for src in sorted(pkg.rglob("*")):
+        if src.is_dir():
+            (out / src.relative_to(pkg)).mkdir(exist_ok=True)
+        else:
+            files.append(src)
+    for src in sorted(files, key=lambda p: p == pkg / "manifest.json"):
+        dst = out / src.relative_to(pkg)
+        tmp = dst.with_name(f".deliver-{uuid4().hex}.tmp")
+        try:
+            _copy_readable(str(src), str(tmp))
+            os.replace(tmp, dst)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+
+
 def _replace_destination(pkg: Path, out: Path, target_dir: Path) -> None:
     """Swap a fresh copy of `pkg` in for `out` wholesale: stage a sibling
     temp copy, move the old destination aside, rename the copy into place,
@@ -2886,7 +2911,7 @@ def _deliver_locked(show_ws, slug: str, out: Path, target_dir: Path,
                                  or dest_files != _track_filenames(manifest))):
         _replace_destination(pkg, out, target_dir)
     else:
-        shutil.copytree(pkg, out, dirs_exist_ok=True, copy_function=_copy_readable)
+        _overlay_package(pkg, out)
     return manifest
 
 
