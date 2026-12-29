@@ -294,3 +294,11 @@ def test_replies_are_not_saved_unless_asked_for(tmp_path):
         failures.set_capture_dir(None)
     assert not (tmp_path / "cap").exists()
     assert exc.value.details == []
+
+
+def test_a_backend_error_after_a_rejected_reply_still_names_the_saved_file(capture_dir):
+    fake = FakeProvider(completes=["bad one", RateLimited("session limit")])
+    with pytest.raises(RateLimited) as exc:
+        tasks.run_json_task(fake, "t", _Pair, template="go")
+    (saved,) = capture_dir.iterdir()
+    assert exc.value.details == [f"rejected reply 1: {saved}"]

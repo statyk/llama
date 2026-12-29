@@ -27,6 +27,6 @@ tier (pins never escalate).
   that capture is how it will be learned.
   `set_capture_dir(path, replies=True)` (emcee: `~/.emcee/llm-failures/`; llama
   leaves it off) also saves each reply `run_json_task` rejects and lists the
-  paths in `TaskFailed.details`. `run_json_task` takes an optional per-task
+  paths in `details` on the `HerderError` that ends the task. `run_json_task` takes an optional per-task
   `repair` (tried on an invalid reply before a retry is spent; the result must
   pass the schema) and `retry_hint`.

@@ -38,7 +38,7 @@ def _capture_path() -> Path:
     return _capture_dir / f"{stamp}-{os.getpid()}-{time.monotonic_ns() % 1_000_000}.txt"
 
 
-def capture_reply(task: str, attempt: int, error: Exception, raw: str) -> Path | None:
+def capture_reply(task: str, attempt: int, error: object, raw: str) -> Path | None:
     """Write a rejected reply and why it was rejected. Never raises; None when
     reply capture is off or impossible."""
     if _capture_dir is None or not _capture_replies:

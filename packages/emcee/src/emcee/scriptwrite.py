@@ -13,6 +13,7 @@ import json
 import re
 
 from herder import run_json_task
+from herder.failures import capture_reply
 
 from emcee.audio import _split_sentences
 from emcee.errors import EmceeError
@@ -355,7 +356,8 @@ def write_script(
     feedback = ""
     problems: list[str] = []
     notes: ScriptNotes | None = None
-    for _attempt in range(2):
+    saved: list[str] = []
+    for attempt in range(1, 3):
         notes = run_json_task(
             provider, "scriptwrite", ScriptNotes,
             template=load_prompt("scriptwrite"), feedback=feedback,
@@ -368,12 +370,16 @@ def write_script(
         problems = script_guard(notes, manifest, narration)
         if not problems:
             return notes
+        path = capture_reply("scriptwrite fact check", attempt, "\n".join(problems),
+                             notes.model_dump_json(indent=2))
+        if path is not None:
+            saved.append(f"rejected script {attempt}: {path}")
         feedback = (
             "IMPORTANT: your previous script failed fact-checking: "
             + "; ".join(problems)
             + ". Fix every problem; write exactly one lead-in per set listed above."
         )
-    raise EmceeError("scriptwrite failed fact-checking after retry", details=problems)
+    raise EmceeError("scriptwrite failed fact-checking after retry", details=[*problems, *saved])
 
 
 # --- content-filter repair: the `rephrase` task and its containment check.

@@ -118,7 +118,13 @@ def run_json_task(
     raw = ""
     details: list[str] = []
     for attempt in range(retries + 1):
-        raw = _with_transport_retry(ladder[min(attempt, len(ladder) - 1)].complete, attempt_prompt)
+        try:
+            raw = _with_transport_retry(ladder[min(attempt, len(ladder) - 1)].complete,
+                                        attempt_prompt)
+        except HerderError as err:
+            if details:  # earlier replies were saved: name them on this failure too
+                err.details = [*getattr(err, "details", []), *details]
+            raise
         try:
             return _parse_reply(schema, raw, repair)
         except (ValidationError, ValueError) as err:

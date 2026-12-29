@@ -903,3 +903,22 @@ def test_a_house_clone_goes_to_mlx_audio_and_not_to_elevenlabs(monkeypatch):
     assert calls == [("mlx_audio", TEST_MODEL, None, "/house.wav", "house words")]
     with pytest.raises(EmceeError, match="the house.*cannot be voiced on elevenlabs"):
         ad_hoc_speech(EmceeConfig(tts=house), tts="elevenlabs")
+
+
+def test_a_failed_rephrase_task_names_its_saved_replies_before_the_hint(tmp_path):
+    from herder import FakeProvider
+    from herder.failures import set_capture_dir
+    from emcee.models import ScriptNotes
+    from emcee.process import _repair
+    from emcee.tts.provider import SpeechBlocked
+    blocked = SpeechBlocked("voxtral", text="Refused.", categories=[])
+    blocked.segment = "set1-intro"
+    set_capture_dir(tmp_path / "cap", replies=True)
+    with pytest.raises(EmceeError, match="rephrase task failed") as exc:
+        _repair(ScriptNotes(set_intros={"1": "Refused."}, outro="Bye."), blocked,
+                {"briefing": {"narration": "full"}, "tracks": []},
+                FakeProvider(completes=["not json"] * 3), {}, {}, set(), "HINT")
+    saved = list((tmp_path / "cap").iterdir())
+    assert len(saved) == 3
+    assert all(any(str(p) in line for line in exc.value.details) for p in saved)
+    assert exc.value.details[-1] == "HINT"

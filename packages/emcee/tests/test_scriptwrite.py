@@ -912,3 +912,17 @@ def test_an_invalid_reply_is_told_where_the_brace_goes(tmp_path):
     write_script(pkg, fake, presenter=None, title=None)
     assert SET_INTROS_HINT not in fake.calls[0][1]
     assert SET_INTROS_HINT in fake.calls[1][1]
+
+
+def test_scripts_the_fact_guard_rejects_are_saved_and_named(tmp_path):
+    from herder.failures import set_capture_dir
+    pkg = Package(build_package(tmp_path / "station"))
+    bad = json.dumps(notes_dict(set_intros={"1": "a", "2": "b", "5": "??"}))
+    set_capture_dir(tmp_path / "cap", replies=True)
+    with pytest.raises(EmceeError, match="fact-checking") as exc:
+        write_script(pkg, FakeProvider(completes=[bad, bad]), presenter=None, title=None)
+    saved = list((tmp_path / "cap").iterdir())
+    assert len(saved) == 2
+    for path in saved:
+        assert any(str(path) in line for line in exc.value.details)
+        assert "nonexistent" in path.read_text() and "??" in path.read_text()
