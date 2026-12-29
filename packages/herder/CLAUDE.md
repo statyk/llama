@@ -25,3 +25,8 @@ tier (pins never escalate).
   an empty window. Every failed `claude -p` is captured whole under
   `~/.llama/llm-failures/`; the 7-day refusal's wording is still unobserved and
   that capture is how it will be learned.
+  `set_capture_dir(path, replies=True)` (emcee: `~/.emcee/llm-failures/`; llama
+  leaves it off) also saves each reply `run_json_task` rejects and lists the
+  paths in `details` on the `HerderError` that ends the task. `run_json_task` takes an optional per-task
+  `repair` (tried on an invalid reply before a retry is spent; the result must
+  pass the schema) and `retry_hint`.

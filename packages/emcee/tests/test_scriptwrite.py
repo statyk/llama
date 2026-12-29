@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+import pytest
 from herder import FakeProvider
 
 from emcee.errors import EmceeError
@@ -9,7 +10,9 @@ from emcee.presenters import Presenter
 from emcee.prompts import load_prompt
 from emcee.scriptwrite import (
     NEUTRAL_STYLE,
+    SET_INTROS_HINT,
     ScriptNotes,
+    close_set_intros,
     narration_note,
     normalize_song,
     persona_style,
@@ -850,3 +853,76 @@ def test_guard_merged_title_parts_drop_a_leading_encore_prefix(tmp_path):
 def test_guard_dash_merged_titles_stay_refused(tmp_path):
     # Documented limit: " - " is not a separator.
     assert _guard_songs(tmp_path, "Foo - Bar", ["Bar"]) != []
+
+
+# ---------------------------------------------------------------------------
+# close_set_intros: the reply that omits the `}` between set_intros and outro
+# (168 of 377 scriptwrite replies in the 2026-12-28 run).
+# ---------------------------------------------------------------------------
+
+
+def _unclosed(**overrides) -> str:
+    good = json.dumps(notes_dict(**overrides))
+    bad = good.replace('"}, "outro"', '", "outro"', 1)
+    assert bad != good
+    return bad
+
+
+def test_close_set_intros_restores_exactly_the_missing_brace():
+    assert json.loads(close_set_intros(_unclosed())) == notes_dict()
+
+
+def test_close_set_intros_handles_newlines_between_the_keys():
+    bad = _unclosed().replace('", "outro"', '",\n "outro"', 1)
+    assert json.loads(close_set_intros(bad)) == notes_dict()
+
+
+def test_close_set_intros_ignores_the_words_inside_a_script():
+    # Escaped quotes in prose must not be taken for the key.
+    intros = {"1": 'He wrote "intro", "outro": and left. Morning Dew.', "2": "China Cat."}
+    assert json.loads(close_set_intros(_unclosed(set_intros=intros)))["set_intros"] == intros
+
+
+def test_close_set_intros_leaves_other_replies_alone():
+    good = json.dumps(notes_dict())
+    assert close_set_intros(good) is None                 # already parses
+    assert close_set_intros(good[:-20]) is None           # truncated: not this defect
+    assert close_set_intros("no json here") is None
+
+
+def test_write_script_accepts_the_unclosed_reply_in_one_call(tmp_path):
+    pkg = Package(build_package(tmp_path))
+    fake = FakeProvider(completes=[_unclosed()])
+    notes = write_script(pkg, fake, presenter=None, title=None)
+    assert notes.outro == notes_dict()["outro"]
+    assert set(notes.set_intros) == {"1", "2"}
+    assert len(fake.calls) == 1
+
+
+def test_a_repaired_reply_still_faces_the_fact_guard(tmp_path):
+    pkg = Package(build_package(tmp_path))
+    bad = _unclosed(set_intros={"1": "a", "2": "b", "5": "??"})
+    with pytest.raises(EmceeError, match="fact-checking"):
+        write_script(pkg, FakeProvider(completes=[bad, bad]), presenter=None, title=None)
+
+
+def test_an_invalid_reply_is_told_where_the_brace_goes(tmp_path):
+    pkg = Package(build_package(tmp_path))
+    fake = FakeProvider(completes=["nope", json.dumps(notes_dict())])
+    write_script(pkg, fake, presenter=None, title=None)
+    assert SET_INTROS_HINT not in fake.calls[0][1]
+    assert SET_INTROS_HINT in fake.calls[1][1]
+
+
+def test_scripts_the_fact_guard_rejects_are_saved_and_named(tmp_path):
+    from herder.failures import set_capture_dir
+    pkg = Package(build_package(tmp_path / "station"))
+    bad = json.dumps(notes_dict(set_intros={"1": "a", "2": "b", "5": "??"}))
+    set_capture_dir(tmp_path / "cap", replies=True)
+    with pytest.raises(EmceeError, match="fact-checking") as exc:
+        write_script(pkg, FakeProvider(completes=[bad, bad]), presenter=None, title=None)
+    saved = list((tmp_path / "cap").iterdir())
+    assert len(saved) == 2
+    for path in saved:
+        assert any(str(path) in line for line in exc.value.details)
+        assert "nonexistent" in path.read_text() and "??" in path.read_text()

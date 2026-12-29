@@ -15,9 +15,11 @@ class ResearchNotSupported(HerderError):
 
 
 class TaskFailed(HerderError):
-    def __init__(self, message: str, raw_output: str = ""):
+    def __init__(self, message: str, raw_output: str = "", details: list[str] | None = None):
         super().__init__(message)
         self.raw_output = raw_output
+        # Follow-up lines an app's error boundary prints under the message.
+        self.details = details or []
 
 
 @runtime_checkable

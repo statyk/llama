@@ -662,3 +662,22 @@ def test_voice_refuses_a_malformed_mark(tmp_path, monkeypatch):
 
     assert result.exit_code == 1
     assert "awaiting fix from llama; re-deliver from llama first" in result.stderr
+
+
+def test_voice_saves_rejected_replies_and_prints_their_paths(tmp_path, monkeypatch):
+    home, station = tmp_path / "home", tmp_path / "station"
+    monkeypatch.setenv("EMCEE_ROOT", str(home))
+    _write_config(home, station_root=station)
+    monkeypatch.setattr(process_mod, "provider_for",
+                        lambda settings, task: FakeProvider(completes=["not json"] * 3))
+    build_package(station, slug="badshow", voiced=False)
+
+    result = runner.invoke(app, ["voice", "badshow"])
+
+    assert result.exit_code == 1
+    assert "error: badshow: LLM task 'scriptwrite' failed after 3 attempts" in result.stderr
+    saved = sorted((home / "llm-failures").iterdir())
+    assert len(saved) == 3
+    for path in saved:
+        assert f": {path}" in result.stderr
+        assert "not json" in path.read_text()

@@ -13,6 +13,7 @@ import json
 import re
 
 from herder import run_json_task
+from herder.failures import capture_reply
 
 from emcee.audio import _split_sentences
 from emcee.errors import EmceeError
@@ -272,6 +273,41 @@ def _unescape_breaks(text: str) -> str:
     return text.replace("\\n", "\n")
 
 
+# --- the one malformed reply worth repairing: `set_intros` never closed.
+
+SET_INTROS_HINT = (
+    'Check the braces: close the "set_intros" object with } after its last '
+    'lead-in, before the "outro" key. "outro" and "mentioned_songs" are '
+    'top-level keys, not lead-ins.'
+)
+
+# A string value's closing quote running straight into the "outro" key. Quotes
+# inside a script are escaped (\"), so prose cannot match.
+_UNCLOSED_SET_INTROS = re.compile(r'"(\s*,\s*"outro"\s*:)')
+
+
+def close_set_intros(text: str) -> str | None:
+    """Insert the `}` missing between `set_intros` and `outro`, or None when
+    the reply parses already or that is not what is wrong with it.
+
+    Measured 2026-12-28 on claude-opus-5-6: 168 of 377 replies were complete
+    but for this brace, and retrying repeated it more often than not.
+    """
+    try:
+        json.loads(text)
+        return None
+    except ValueError:
+        pass
+    fixed, n = _UNCLOSED_SET_INTROS.subn(r'"}\1', text)
+    if n != 1:
+        return None
+    try:
+        json.loads(fixed)
+    except ValueError:
+        return None
+    return fixed
+
+
 def write_script(
     pkg: Package,
     provider,
@@ -320,10 +356,12 @@ def write_script(
     feedback = ""
     problems: list[str] = []
     notes: ScriptNotes | None = None
-    for _attempt in range(2):
+    saved: list[str] = []
+    for attempt in range(1, 3):
         notes = run_json_task(
             provider, "scriptwrite", ScriptNotes,
-            template=load_prompt("scriptwrite"), feedback=feedback, **inputs,
+            template=load_prompt("scriptwrite"), feedback=feedback,
+            repair=close_set_intros, retry_hint=SET_INTROS_HINT, **inputs,
         )
         notes = notes.model_copy(update={
             "set_intros": {k: _unescape_breaks(v) for k, v in notes.set_intros.items()},
@@ -332,12 +370,16 @@ def write_script(
         problems = script_guard(notes, manifest, narration)
         if not problems:
             return notes
+        path = capture_reply("scriptwrite fact check", attempt, "\n".join(problems),
+                             notes.model_dump_json(indent=2))
+        if path is not None:
+            saved.append(f"rejected script {attempt}: {path}")
         feedback = (
             "IMPORTANT: your previous script failed fact-checking: "
             + "; ".join(problems)
             + ". Fix every problem; write exactly one lead-in per set listed above."
         )
-    raise EmceeError("scriptwrite failed fact-checking after retry", details=problems)
+    raise EmceeError("scriptwrite failed fact-checking after retry", details=[*problems, *saved])
 
 
 # --- content-filter repair: the `rephrase` task and its containment check.

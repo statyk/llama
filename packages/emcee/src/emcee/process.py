@@ -359,7 +359,7 @@ def _repair(notes: ScriptNotes, blocked: SpeechBlocked, manifest: dict, provider
             raise EmceeError(
                 f"content filter blocked a sentence in {seg}{cats}; "
                 f"the rephrase task failed: {e}",
-                details=[f'blocked: "{blocked.text}"', retry_hint],
+                details=[f'blocked: "{blocked.text}"', *getattr(e, "details", []), retry_hint],
             ) from e
         candidate = _with_segment(notes, seg, revised)
         # Whitespace/typography-only differences count as unchanged: voicing

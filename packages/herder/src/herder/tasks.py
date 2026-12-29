@@ -1,9 +1,10 @@
 import re
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from pydantic import BaseModel, ValidationError
 
+from herder.failures import capture_reply
 from herder.limits import RateLimited
 from herder.provider import HerderError, LLMProvider, ResearchNotSupported, TaskFailed
 
@@ -77,6 +78,23 @@ def extract_json(text: str) -> str:
     return text[start : end + 1] if end > start else text.strip()
 
 
+def _parse_reply(schema: type[BaseModel], raw: str,
+                 repair: Callable[[str], str | None] | None) -> BaseModel:
+    """Validate a reply, trying `repair` on it once if it is invalid. A repair
+    that does not validate either leaves the original error standing."""
+    text = extract_json(raw)
+    try:
+        return schema.model_validate_json(text)
+    except ValueError:
+        fixed = repair(text) if repair is not None else None
+        if fixed is not None:
+            try:
+                return schema.model_validate_json(fixed)
+            except ValueError:
+                pass
+        raise
+
+
 def run_json_task(
     provider: ProviderOrLadder,
     task: str,
@@ -84,23 +102,43 @@ def run_json_task(
     *,
     template: str,
     retries: int = 2,
+    repair: Callable[[str], str | None] | None = None,
+    retry_hint: str = "",
     **inputs,
 ) -> BaseModel:
+    """Run a schema-validated task, retrying an invalid reply with its error.
+
+    `repair` maps an invalid reply's JSON text to a corrected one (None = no
+    repair known); the result must still pass `schema`. `retry_hint` is a
+    task-specific line added to every retry prompt.
+    """
     ladder = _as_ladder(provider)
     prompt = render(template, **inputs)
     attempt_prompt = prompt
     raw = ""
+    details: list[str] = []
     for attempt in range(retries + 1):
-        raw = _with_transport_retry(ladder[min(attempt, len(ladder) - 1)].complete, attempt_prompt)
         try:
-            return schema.model_validate_json(extract_json(raw))
+            raw = _with_transport_retry(ladder[min(attempt, len(ladder) - 1)].complete,
+                                        attempt_prompt)
+        except HerderError as err:
+            if details:  # earlier replies were saved: name them on this failure too
+                err.details = [*getattr(err, "details", []), *details]
+            raise
+        try:
+            return _parse_reply(schema, raw, repair)
         except (ValidationError, ValueError) as err:
+            saved = capture_reply(task, attempt + 1, err, raw)
+            if saved is not None:
+                details.append(f"rejected reply {attempt + 1}: {saved}")
             attempt_prompt = (
                 prompt
                 + f"\n\nYour previous response was invalid: {err}\n"
                 + "Respond with ONLY valid JSON matching the requested schema."
+                + (f"\n{retry_hint}" if retry_hint else "")
             )
-    raise TaskFailed(f"LLM task {task!r} failed after {retries + 1} attempts", raw_output=raw)
+    raise TaskFailed(f"LLM task {task!r} failed after {retries + 1} attempts", raw_output=raw,
+                     details=details)
 
 
 def run_research_task(

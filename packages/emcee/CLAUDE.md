@@ -56,6 +56,17 @@ packages, not runs, so both would voice the same pending packages and double
 LLM/TTS spend. Don't fan out `emcee run` the way llama's workspace tolerates
 concurrent `llama get`s.
 
+**Failed LLM replies.** `run` and `voice` save, under
+`<emcee root>/llm-failures/`, every `claude` call that returns a failure (not a
+timeout), every reply `run_json_task` rejects (the reply plus the validation
+error) and every script `script_guard` rejects (plus its problems). A package
+that fails prints the rejected replies' paths under its `error:` line; a failed
+call's path is not printed. Nothing prunes the directory. `scriptwrite` first
+tries `scriptwrite.close_set_intros`, which inserts the `}` that
+claude-opus-5-6 often leaves out between `set_intros` and `outro` (168 of 377
+replies, 2026-12-28); a repaired reply still faces the schema and `script_guard`,
+and is not saved.
+
 ## Commands
 
 - Run (emcee, station-side, post-`llama deliver`): `emcee run` (scan

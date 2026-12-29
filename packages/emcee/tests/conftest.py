@@ -22,3 +22,12 @@ def fake_unloader_unless_live(request, monkeypatch):
 @pytest.fixture(autouse=True)
 def _fake_unloader(request, monkeypatch):
     fake_unloader_unless_live(request, monkeypatch)
+
+
+@pytest.fixture(autouse=True)
+def _reset_llm_capture():
+    """`run` and `voice` point herder's process-wide capture at their config
+    root; never let one test's directory outlive it."""
+    yield
+    from herder.failures import set_capture_dir
+    set_capture_dir(None)
