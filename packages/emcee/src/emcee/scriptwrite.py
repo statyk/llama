@@ -272,6 +272,41 @@ def _unescape_breaks(text: str) -> str:
     return text.replace("\\n", "\n")
 
 
+# --- the one malformed reply worth repairing: `set_intros` never closed.
+
+SET_INTROS_HINT = (
+    'Check the braces: close the "set_intros" object with } after its last '
+    'lead-in, before the "outro" key. "outro" and "mentioned_songs" are '
+    'top-level keys, not lead-ins.'
+)
+
+# A string value's closing quote running straight into the "outro" key. Quotes
+# inside a script are escaped (\"), so prose cannot match.
+_UNCLOSED_SET_INTROS = re.compile(r'"(\s*,\s*"outro"\s*:)')
+
+
+def close_set_intros(text: str) -> str | None:
+    """Insert the `}` missing between `set_intros` and `outro`, or None when
+    the reply parses already or that is not what is wrong with it.
+
+    Measured 2026-12-28 on claude-opus-5-6: 168 of 377 replies were complete
+    but for this brace, and retrying repeated it more often than not.
+    """
+    try:
+        json.loads(text)
+        return None
+    except ValueError:
+        pass
+    fixed, n = _UNCLOSED_SET_INTROS.subn(r'"}\1', text)
+    if n != 1:
+        return None
+    try:
+        json.loads(fixed)
+    except ValueError:
+        return None
+    return fixed
+
+
 def write_script(
     pkg: Package,
     provider,
@@ -323,7 +358,8 @@ def write_script(
     for _attempt in range(2):
         notes = run_json_task(
             provider, "scriptwrite", ScriptNotes,
-            template=load_prompt("scriptwrite"), feedback=feedback, **inputs,
+            template=load_prompt("scriptwrite"), feedback=feedback,
+            repair=close_set_intros, retry_hint=SET_INTROS_HINT, **inputs,
         )
         notes = notes.model_copy(update={
             "set_intros": {k: _unescape_breaks(v) for k, v in notes.set_intros.items()},

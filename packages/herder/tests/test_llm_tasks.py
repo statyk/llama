@@ -224,3 +224,73 @@ def test_rate_limit_propagates_from_a_research_task(monkeypatch):
     with pytest.raises(RateLimited):
         tasks.run_research_task(provider, "deep_research", template="hi")
     assert provider.calls == 1
+
+
+# --- repair, retry_hint, and rejected-reply capture
+
+class _Pair(BaseModel):
+    a: int
+    b: int
+
+
+@pytest.fixture
+def capture_dir(tmp_path):
+    from herder import failures
+    failures.set_capture_dir(tmp_path / "cap", replies=True)
+    yield tmp_path / "cap"
+    failures.set_capture_dir(None)
+
+
+def test_repair_rescues_an_unparseable_reply_without_a_retry(capture_dir):
+    fake = FakeProvider(completes=['{"a": 1 "b": 2}'])
+    out = tasks.run_json_task(fake, "t", _Pair, template="go",
+                              repair=lambda s: s.replace('1 "b"', '1, "b"'))
+    assert (out.a, out.b) == (1, 2)
+    assert len(fake.calls) == 1
+    assert not capture_dir.exists()
+
+
+def test_repair_is_not_consulted_for_a_valid_reply():
+    def boom(_):
+        raise AssertionError("repair called on a valid reply")
+    out = tasks.run_json_task(FakeProvider(completes=['{"a": 1, "b": 2}']), "t", _Pair,
+                              template="go", repair=boom)
+    assert out.a == 1
+
+
+def test_a_repair_that_fails_the_schema_is_rejected_with_the_original_error():
+    fake = FakeProvider(completes=['{"a": 1', '{"a": 1, "b": 2}'])
+    tasks.run_json_task(fake, "t", _Pair, template="go", repair=lambda s: s + "}")
+    assert "EOF while parsing" in fake.calls[1][1]
+    assert "Field required" not in fake.calls[1][1]
+
+
+def test_retry_hint_reaches_only_the_retry_prompt():
+    fake = FakeProvider(completes=["nope", '{"a": 1, "b": 2}'])
+    tasks.run_json_task(fake, "t", _Pair, template="go", retry_hint="CLOSE THE BRACE")
+    assert "CLOSE THE BRACE" not in fake.calls[0][1]
+    assert "CLOSE THE BRACE" in fake.calls[1][1]
+
+
+def test_rejected_replies_are_saved_and_named_in_the_details(capture_dir):
+    fake = FakeProvider(completes=["bad one", "bad two", "bad three"])
+    with pytest.raises(TaskFailed) as exc:
+        tasks.run_json_task(fake, "t", _Pair, template="go")
+    files = sorted(capture_dir.iterdir())
+    assert len(files) == 3
+    bodies = "".join(f.read_text() for f in files)
+    assert all(s in bodies for s in ("bad one", "bad two", "bad three", "Invalid JSON"))
+    assert len(exc.value.details) == 3
+    assert all(any(str(f) in line for line in exc.value.details) for f in files)
+
+
+def test_replies_are_not_saved_unless_asked_for(tmp_path):
+    from herder import failures
+    failures.set_capture_dir(tmp_path / "cap")
+    try:
+        with pytest.raises(TaskFailed) as exc:
+            tasks.run_json_task(FakeProvider(completes=["x"] * 3), "t", _Pair, template="go")
+    finally:
+        failures.set_capture_dir(None)
+    assert not (tmp_path / "cap").exists()
+    assert exc.value.details == []

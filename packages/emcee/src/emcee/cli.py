@@ -22,6 +22,7 @@ import typer
 from typer.core import TyperGroup
 
 from herder import HerderError
+from herder.failures import set_capture_dir
 
 from emcee import pieces as pieces_mod
 from emcee.config import DEFAULT_CONFIG_TOML, EmceeConfig, default_root, load_config
@@ -704,6 +705,7 @@ def run(
     if sample is not None and seed is None:
         seed = secrets.randbelow(100_000)
     config = load_config()
+    set_capture_dir(config.root / "llm-failures", replies=True)
     root = _resolve_station_root(config, station_root)
     moves, statuses = _load_station(config, root)
     stale = _stale_moves(moves, statuses)
@@ -994,6 +996,7 @@ def voice_cmd(
         _usage("--force with --fresh and --keep-script: --fresh here means only the named "
                "clips, --force means every clip")
     config = load_config()
+    set_capture_dir(config.root / "llm-failures", replies=True)
     moves = load_moves(config.root)   # a bad file fails here, before any work
     pkg = Package(_resolve_package(config, package, station_root))
     manifest = pkg.manifest()  # validates schema_version >= 3; UnsupportedPackage/EmceeError -> boundary
