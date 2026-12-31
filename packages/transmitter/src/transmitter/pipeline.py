@@ -256,7 +256,7 @@ class Station:
         while (not out or out[-1].end_frame < until) and (max_new is None or len(appended) < max_new):
             # every persisted row (and each row appended so far) is history; the
             # projection adds only what it projects
-            rec = history.recency(aired, out, self.epoch, clock.timezone, meta_of)
+            rec = history.recency(aired, out, self.epoch, meta_of)
             inp = conc.prepare(SchedulerInput(rows=tuple(out), start_frame=start, run_start=mark,
                                               pool=tuple(pool), clock=clock, rec=rec,
                                               epoch_us=self.epoch.epoch_us, gap_frames=self.gap_frames,

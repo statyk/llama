@@ -83,12 +83,19 @@ def engine(**kw):
     return FakeEngine(samples_per_file=SHOW_FILE_SAMPLES, clip_samples=CLIP_SAMPLES, **kw)
 
 
+def varied_library():
+    """`library(8)` (indie and jazz, which the profile blocks need) and one act each of four other
+    profiles: with only two profiles, an open block is planned around repeating them least
+    (`profile_repeat`), and few breaks have three shows to name."""
+    return library(8) + [{**p, "profile": q} for p, q in zip(library(12)[8:], ("jam", "funk", "folk", "blues"))]
+
+
 def concert_station(tmp_path, *, announce=ANNOUNCE, pieces=True, voiced=True, lead_hours=1.5, eng=None,
                     **asm):
-    """`clock_station`'s world (8 acts, short titled blocks, 3 IDs) with 7-minute shows,
+    """`clock_station`'s world (12 acts, short titled blocks, 3 IDs) with 7-minute shows,
     announcements switched on and every needed piece voiced."""
     st, logs = make_station(tmp_path, engine=eng or engine(), clock=short_clock(), lead_hours=lead_hours,
-                            packages=library(8), ids=("a", "b", "c"))
+                            packages=varied_library(), ids=("a", "b", "c"))
     if announce is not None:
         st.ws.root.mkdir(parents=True, exist_ok=True)
         st.ws.announce_path.write_text(announce)

@@ -74,7 +74,7 @@ def after_first(inp):
     pp = project(inp)[0]
     return dataclasses.replace(inp, rows=(to_row(pp, 0),), start_frame=pp.end_frame + inp.gap_frames,
                                run_start=False,
-                               rec=inp.rec.with_piece(pp.piece, at(pp.start_frame), ld(at(pp.start_frame))))
+                               rec=inp.rec.with_piece(pp.piece, at(pp.start_frame)))
 
 
 def breaks(pieces):
@@ -270,7 +270,7 @@ def prefix_inp(inp, pieces, i):
     """`inp` with `pieces[:i]` persisted, so piece [0] is decided at `pieces[i].start_frame`."""
     rec = inp.rec
     for p in pieces[:i]:
-        rec = rec.with_piece(p.piece, at(p.start_frame), ld(at(p.start_frame)))
+        rec = rec.with_piece(p.piece, at(p.start_frame))
     return dataclasses.replace(inp, rows=tuple(to_row(p, j) for j, p in enumerate(pieces[:i])),
                                start_frame=pieces[i].start_frame, run_start=False, rec=rec)
 
@@ -469,7 +469,7 @@ def _repro_pool_and_rec():
     rec = Recency()
     for i, p in enumerate(pool[:120:3]):
         when = E - (i + 1) * DAY // 3
-        rec = rec.with_piece(p, when, ld(when))
+        rec = rec.with_piece(p, when)
     return pool, rec
 
 

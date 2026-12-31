@@ -504,6 +504,9 @@ The scheduler appends to the persisted plan from the plan's end, driven by the c
 
 - **No clock file:** planning uses the implicit clock, a daily 00:00 open block with a ±12 h window (so `schedule` shows seven `open` occurrences a week), and `transmitter status` says `no clock: open all week`.
 - **The clock is strict.** Unknown keys and bad values are errors; non-finite numbers are rejected; window fields may not exceed one week. `Prefer.weight` must be > 0 and `on_this_day` >= 0. `concert_gap_days = 0` disables the gap rule (the least recently aired show still ranks first, over a 365-day horizon). `max_shows` defaults to 2 for a profile block and is unbounded for an open block; a long profile block whose pool cannot fill it at `max_shows` gets fill; `schedule` labels the cause "pool short" or "longer than max_shows". Raising `max_shows` is a clock choice (real blocks will mostly be 2-3 h).
+- **Rotation rules.** Hardest first: no artist twice in a row; no concert within `concert_gap_days`; no artist within 18 hours (start to start, whatever the date); no artist and show year within 18 hours; and, in an open block, one show per profile. (A profile with a single artist, like the Dead, is not held to the two same-artist rules.) Rules are preferences: landing the next block on time comes first, and a rule is broken when every option breaks one. All of them outrank picking a never-aired show.
+- **`exclude_adjacent = true`** on an open block leaves out the profiles of the blocks just before and after it, as the clock schedules them that day, on top of `[open] exclude_profiles`. An open neighbor contributes nothing. It is an error on a block with `profiles`. If nothing is left to play it gives way, before `exclude_profiles` does, and `schedule` shows it as bent. It gives way only then: with just a show or two left, the block plays those and ends early.
+- **Before installing a build older than 2026-12-31's rotation rules, remove `exclude_adjacent` from `clock.toml`** (the saved `clock.last-good.toml` then updates itself). The old build rejects the key; left in, neither file loads and the station plans open all week.
 - **A block runs until the next block's start; every hour of the week belongs to some block.**
 - **Edit a draft, never the live file.** The first time, write `draft.toml` from the example below; afterwards copy `clock.toml` to a draft. Edit it, check it, then move it into place:
   ```
@@ -566,6 +569,7 @@ name = "late-open"
 title = "Late Mix"
 days = "daily"
 start = "23:00"
+exclude_adjacent = true            # open blocks only: not the profiles of the blocks either side (default false)
 early_minutes = 10
 late_minutes = 30
 ```

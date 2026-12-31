@@ -99,7 +99,7 @@ def live(inp: SchedulerInput, until_frame: int, ahead: int = 2) -> list[PlanRow]
         pp = project(dataclasses.replace(inp, rows=tuple(rows), rec=rec, start_frame=start, run_start=rs),
                      ahead=ahead)[0]
         rows.append(to_row(pp, len(rows)))
-        rec = rec.with_piece(pp.piece, at(pp.start_frame), ld(at(pp.start_frame)))
+        rec = rec.with_piece(pp.piece, at(pp.start_frame))
         start, rs = pp.end_frame + inp.gap_frames, False
     return rows
 
@@ -139,7 +139,7 @@ def test_first_piece_continues_a_partly_filled_block():
     b = occ(clock, "b")
     row = PlanRow(seq=0, slug="x150", dir="x150", key=x.key, start_frame=fr(18 * 60), frames=x.frames,
                   run_start=True, block="b", nominal_start=b.nominal_iso, role="show", miss=False, package="x150")
-    rec = Recency().with_piece(x, at(row.start_frame), ld(at(row.start_frame)))
+    rec = Recency().with_piece(x, at(row.start_frame))
     pieces = project(mk(pool, clock, rows=[row], start=row.end_frame + GAP, run_start=False, rec=rec))
     assert pieces[0].role == "id" and pieces[0].block == "b" and pieces[0].start_frame == row.end_frame + GAP
     added = shows_of(pieces, occ(clock, "b"))
@@ -175,7 +175,7 @@ def test_phase1_prefix_is_extended_mid_block():
     old = sp("old", 60, "Old Band")
     pool = [old, sp("s1", 118, "S1"), sp("s2", 118, "S2"), sp("s3", 60, "S3"), clip("id-a", 10)]
     row = PlanRow(seq=0, slug="old", dir="old", key=old.key, start_frame=fr(13 * 60), frames=old.frames)
-    rec = Recency().with_piece(old, at(row.start_frame), ld(at(row.start_frame)))
+    rec = Recency().with_piece(old, at(row.start_frame))
     pieces = project(mk(pool, clock, rows=[row], start=row.end_frame + GAP, run_start=False, rec=rec))
     b = occ(clock, "b")
     assert pieces[0].role == "id" and (pieces[0].block, pieces[0].nominal_start) == b.key
@@ -239,7 +239,7 @@ def test_appending_first_pieces_reproduces_one_projection(ahead):
     rec = Recency()
     for i, p in enumerate(pool[:120:3]):
         when = E - (i + 1) * DAY // 3
-        rec = rec.with_piece(p, when, ld(when))
+        rec = rec.with_piece(p, when)
     inp = mk(pool, REPRO_CLOCK, start=fr(12 * 60), rec=rec)
     until = fr(12 * 60) + fr(36 * 60)
     one = project(inp, until_frame=until)
@@ -256,8 +256,8 @@ OPEN = clk({"name": "o", "start": "00:00", "wiggle_minutes": 60})
 
 def test_station_id_between_shows_rotates_least_recent_first():
     pool = [sp(f"s{i}", 120, f"Act {i}") for i in range(14)] + IDS
-    rec = Recency().with_piece(IDS[0], E - MIN * 60, ld(E - MIN * 60))        # id-a: an hour ago
-    rec = rec.with_piece(IDS[1], E - MIN * 600, ld(E - MIN * 600))            # id-b: ten hours ago
+    rec = Recency().with_piece(IDS[0], E - MIN * 60)        # id-a: an hour ago
+    rec = rec.with_piece(IDS[1], E - MIN * 600)            # id-b: ten hours ago
     pieces = project(mk(pool, OPEN, rec=rec))
     ids = [p.piece.slug for p in pieces if p.role == "id"]
     assert ids[:6] == ["id-c", "id-b", "id-a", "id-c", "id-b", "id-a"]
@@ -470,6 +470,109 @@ def test_exclude_profiles_bends_when_the_open_pool_is_empty():
     assert not any("exclude_profiles" in p.bends for p in kept)
 
 
+def adj_clock(flag=True, exclude=()):
+    """A bluegrass morning, a variety block, then a different profile block on Mondays than on
+    other days, then an open evening."""
+    return clk({"name": "am", "start": "06:00", "profiles": ["blue"], "max_shows": 1},
+               {"name": "var", "start": "09:00", "exclude_adjacent": flag},
+               {"name": "mon", "start": "13:00", "days": ["mon"], "profiles": ["south"], "max_shows": 1},
+               {"name": "rest", "start": "13:00", "days": ["tue", "wed", "thu", "fri", "sat", "sun"],
+                "profiles": ["funk"], "max_shows": 1},
+               {"name": "eve", "start": "16:00"}, exclude=exclude)
+
+
+ADJ = adj_clock()
+
+
+def adjpool(*profiles):
+    return [sp(f"{p}{i}", 118 + i * 0.5, f"{p} act {i}", profile=p)
+            for p in profiles or ("blue", "south", "funk", "jam", "indie") for i in range(12)]
+
+
+def var_shows(pieces, clock=ADJ, day=0):
+    return shows_of(pieces, occ(clock, "var", day))
+
+
+def test_exclude_adjacent_by_weekday_live_and_projected():
+    inp = mk(adjpool(), ADJ, start=fr(6 * 60))
+    until = fr(4 * 24 * 60)
+    pieces = project(inp, until_frame=until)
+    for day, out in ((0, {"blue", "south"}), (1, {"blue", "funk"}), (2, {"blue", "funk"})):
+        got = {p.piece.profile for p in var_shows(pieces, day=day)}
+        assert got and not got & out
+    rows = live(inp, until)
+    want = [to_row(p, i) for i, p in enumerate(pieces)]
+    n = min(len(rows), len(want))
+    assert n > 20 and rows[:n] == want[:n]
+
+
+def test_without_the_flag_a_neighbors_profile_may_play():
+    clock = adj_clock(flag=False)
+    pieces = project(mk(adjpool("blue", "jam"), clock, start=fr(6 * 60)))
+    assert "blue" in {p.piece.profile for p in var_shows(pieces, clock)}
+
+
+@pytest.mark.parametrize("exclude,bends", [((), ("exclude_adjacent",)),
+                                           (("blue", "south"), ("exclude_adjacent", "exclude_profiles"))])
+def test_exclusions_give_way_when_nothing_is_left(exclude, bends):
+    clock = adj_clock(exclude=exclude)
+    pieces = project(mk(adjpool("blue", "south"), clock, start=fr(6 * 60)))
+    got = var_shows(pieces, clock)
+    assert len(got) >= 2 and [p.bends for p in got] == [bends] + [()] * (len(got) - 1)
+
+
+def _after_am(inp):
+    """`inp` with Monday's `am` show persisted, and the frame `var` starts at."""
+    am = project(inp)[0]
+    assert am.block == "am" and am.role == "show"
+    return (to_row(am, 0),), am.end_frame + GAP, inp.rec.with_piece(am.piece, at(am.start_frame))
+
+
+def _agrees_live(inp, until):
+    want = [to_row(p, len(inp.rows) + i) for i, p in enumerate(project(inp, until_frame=until))]
+    rows = live(inp, until)[len(inp.rows):]
+    n = min(len(rows), len(want))
+    assert n > 4 and rows[:n] == want[:n]
+
+
+def test_an_announced_show_from_an_excluded_profile_still_plays():
+    # announced for Monday's `var` before the flag arrived: it plays, and is no block's fill
+    inp = mk(adjpool(), ADJ, start=fr(6 * 60))
+    rows, start, rec = _after_am(inp)
+    var = occ(ADJ, "var")
+    named = next(p for p in inp.pool if p.profile == "blue" and p.slug != rows[0].slug)
+    said = PlanRow(seq=1, slug="concert-x", dir="concert", key="k", start_frame=start, frames=fr(0.3),
+                   run_start=False, kind="interstitial", block=var.key[0], nominal_start=var.key[1],
+                   role="concert", named_shows=(named.slug,), piece_ids=("0123456789ab",))
+    inp = mk(inp.pool, ADJ, rows=rows + (said,), start=said.end_frame + GAP, run_start=False, rec=rec)
+    first = shows_of(project(inp))[0]
+    assert (first.piece.slug, first.block) == (named.slug, "var")
+    assert first.fill is None and first.bends == () and not first.degraded
+    _agrees_live(inp, fr(30 * 60))
+
+
+@pytest.mark.parametrize("flag,added", [(True, {"jam", "indie"}), (False, {"south"})])
+def test_the_flag_arriving_while_a_block_is_on_air(flag, added):
+    # a `blue` show already placed in Monday's `var`; jam and indie have aired, blue and south have not
+    clock = adj_clock(flag=flag)
+    pool = adjpool("blue", "south", "jam", "indie")
+    rec = Recency()
+    for p in pool:
+        if p.profile in ("jam", "indie"):
+            rec = rec.with_piece(p, E - 100 * DAY)
+    rows, start, rec = _after_am(mk(pool, clock, start=fr(6 * 60), rec=rec))
+    on_air = next(p for p in pool if p.profile == "blue" and p.slug != rows[0].slug)
+    var = occ(clock, "var")
+    row = PlanRow(seq=1, slug=on_air.slug, dir=on_air.dir, key=on_air.key, start_frame=start,
+                  frames=on_air.frames, run_start=False, kind="show", block=var.key[0],
+                  nominal_start=var.key[1], role="show", miss=False, package=on_air.package)
+    inp = mk(pool, clock, rows=rows + (row,), start=row.end_frame + GAP, run_start=False,
+             rec=rec.with_piece(on_air, at(start)))
+    got = var_shows(project(inp), clock)
+    assert got and {p.piece.profile for p in got} <= added and all(p.fill is None for p in got)
+    _agrees_live(inp, fr(30 * 60))
+
+
 def test_plan_error_only_when_no_show_is_eligible():
     with pytest.raises(PlanError, match="no eligible packages to plan"):
         project(mk(IDS, OPEN))
@@ -492,7 +595,7 @@ def test_used_is_the_shows_started_in_the_24_hours_before_a_run():
                   run_start=True, block="o", nominal_start=occ(clock, "o", -1).nominal_iso, role="show",
                   miss=False, package="fav")
     # yesterday's block continues after fav with other shows up to midnight
-    rec = Recency().with_piece(fav, at(row.start_frame), ld(at(row.start_frame)))
+    rec = Recency().with_piece(fav, at(row.start_frame))
     pieces = project(mk(pool, clock, rows=[row], start=row.end_frame + GAP, run_start=False, rec=rec))
     today = shows_of(pieces, occ(clock, "o"))
     favs = [p for p in today if p.piece.slug == "fav"]
@@ -629,7 +732,7 @@ def test_block_bends_match_the_block_plan_and_sit_on_the_show_that_bent_them():
                 {"name": "n", "start": "16:00"})
     a1, b1, b2 = sp("a1", 119, "A"), sp("b1", 119.5, "B"), sp("b2", 119.7, "B")
     pool = [a1, b1, b2] + [sp(f"o{i}", 100, f"O{i}", profile="o") for i in range(6)]
-    rec = Recency().with_piece(a1, E - 10 * DAY, ld(E - 10 * DAY))
+    rec = Recency().with_piece(a1, E - 10 * DAY)
     pieces = project(mk(pool, clock, start=fr(12 * 60), rec=rec))
     b, n = occ(clock, "b"), occ(clock, "n")
     plan = scheduler.fill_block(b, n, start_frame=fr(12 * 60), placed=(), own_pool=[a1, b1, b2], open_pool=pool,
@@ -650,8 +753,8 @@ def test_one_fill_cause_per_block_whatever_the_id_lengths():
     # the block 55 s late and call it "pool-short".
     id5a, id5b, id60 = clip("id-a", 5), clip("id-b", 5), clip("id-z", 60)
     s1, s2, s3 = sp("s1", 60, "S1"), sp("s2", 60, "S2"), sp("s3", 70, "S3")
-    rec = Recency().with_piece(id60, E - MIN, ld(E - MIN))              # the long ID rotates last
-    rec = rec.with_piece(sp("xs3", 60, "S3"), E + 8 * 60 * MIN, ld(E + 8 * 60 * MIN))
+    rec = Recency().with_piece(id60, E - MIN)              # the long ID rotates last
+    rec = rec.with_piece(sp("xs3", 60, "S3"), E + 8 * 60 * MIN)
     b_ = 2 * GAP + id5a.frames
     t0 = at(fr(12 * 60) + s3.frames + s1.frames + 2 * b_)
     nominal = E + (14 * 60 + 45) * MIN
@@ -720,7 +823,7 @@ def test_a_persisted_later_turns_a_later_last_boundary_into_an_id():
         f += pc.frames + GAP
     rec = Recency()
     for r, pc in zip(rows, (a1, lat, a2)):
-        rec = rec.with_piece(pc, at(r.start_frame), ld(at(r.start_frame)))
+        rec = rec.with_piece(pc, at(r.start_frame))
     pieces = project(mk(pool, clock, rows=rows, start=f, run_start=False, rec=rec))
     assert [p.role for p in pieces[:2]] == ["id", "show"] and pieces[1].block == "o"
     assert not any(p.role == "later" and p.block == "o" for p in pieces)

@@ -116,6 +116,7 @@ class BlockConfig(_StrictModel):
     start: str
     profiles: list[str] = Field(default_factory=list)
     max_shows: int | None = Field(default=None, ge=1)
+    exclude_adjacent: bool = False         # variety blocks: leave out the neighboring blocks' profiles
     wiggle_minutes: float | None = Field(default=None, ge=0, le=_MAX_WINDOW_MIN)
     early_minutes: float | None = Field(default=None, ge=0, le=_MAX_WINDOW_MIN)
     late_minutes: float | None = Field(default=None, ge=0, le=_MAX_WINDOW_MIN)
@@ -140,6 +141,12 @@ class BlockConfig(_StrictModel):
             if len(set(v)) != len(v):
                 raise ValueError("days lists a weekday twice")
         return v
+
+    @model_validator(mode="after")
+    def _adjacent(self) -> "BlockConfig":
+        if self.exclude_adjacent and self.profiles:
+            raise ValueError("exclude_adjacent is only for a block without profiles")
+        return self
 
     @model_validator(mode="after")
     def _window(self) -> "BlockConfig":
@@ -277,6 +284,8 @@ class Occurrence:
     hi_us: int
     end_us: int
     local_date: date
+    # the profiles of the occurrences just before and after this one, whatever `exclude_adjacent` says
+    adjacent_profiles: frozenset[str] = frozenset()
 
     @property
     def nominal_iso(self) -> str:
@@ -337,11 +346,11 @@ def occurrences(clock: ClockConfig, from_us: int, until_us: int) -> list[Occurre
                 starts.append((_resolve(tz, d, b.start), b.start, d, b))
         d += timedelta(days=1)
     starts.sort(key=lambda s: (s[0], s[1]))
+    # a start followed by another at the same instant is collapsed by a DST gap: no occurrence
+    starts = [s for i, s in enumerate(starts) if i + 1 == len(starts) or starts[i + 1][0] > s[0]]
     out: list[Occurrence] = []
     for i, (nominal, _, d, b) in enumerate(starts[:-1]):
         end = starts[i + 1][0]
-        if end <= nominal:
-            continue  # collapsed by a DST gap
         if end <= from_us or nominal >= until_us:
             continue
         early, late = clock.window_minutes(b)
@@ -349,5 +358,7 @@ def occurrences(clock: ClockConfig, from_us: int, until_us: int) -> list[Occurre
             block=b, nominal_us=nominal,
             lo_us=nominal - round(early * 60_000_000),
             hi_us=nominal + round(late * 60_000_000),
-            end_us=end, local_date=d))
+            end_us=end, local_date=d,
+            # the padding above puts both neighbors of every returned occurrence in `starts`
+            adjacent_profiles=frozenset(starts[i - 1][3].profiles if i else ()) | frozenset(starts[i + 1][3].profiles)))
     return out

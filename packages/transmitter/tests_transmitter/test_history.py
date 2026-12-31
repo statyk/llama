@@ -1,11 +1,7 @@
 import json
 import logging
-from datetime import date, datetime
 
-import pytest
-from types import SimpleNamespace
-
-from tests_transmitter.helpers import E
+from tests_transmitter.helpers import E, show_piece
 from transmitter import grid, history
 from transmitter.history import AiredRow, Recency, append_aired, aired_rows_due, load_aired, recency
 from transmitter.layout import PlanRow
@@ -13,6 +9,7 @@ from transmitter.workspace import Epoch, Workspace
 
 EP = Epoch("etest", E)
 S = grid.SEGMENT_FRAMES
+H = 3_600_000_000
 
 
 def _row(seq, start, frames=441, **kw):
@@ -81,25 +78,30 @@ def test_recency_counts_persisted_unaired_rows(tmp_path):
                                  "end": grid.us_to_iso(_end_us(S))})]
     rows = [_row(0, 0, slug="p0"), _row(1, S, slug="p1"),
             _row(2, 2 * S, slug="clip", kind="interstitial")]
-    r = recency(aired, rows, EP, "UTC", lambda p: meta.get(p, (None, None)))
+    r = recency(aired, rows, EP, lambda p: meta.get(p, (None, None)))
     assert r.count == 3                                    # row 0 deduped by identity
     assert r.last_aired_us("p1") == E + grid.frame_to_us(S)   # unaired, but persisted
     assert r.last_aired_us("zzz") is None
     assert r.last_used_us("clip") == E + grid.frame_to_us(2 * S)
     assert r.last_aired_us("clip") is None
-    assert sorted(r.artist_years_on(date.fromisoformat(grid.us_to_iso(E)[:10]))) == [("Band A", 1977), ("Band B", 1990)]
+    assert r.shows_within(E + H, 18 * H) == {("Band A", 1977), ("Band B", 1990)}
 
 
-def test_artists_on_uses_the_clock_timezone(tmp_path):
-    # 2026-01-02 02:00Z is 21:00 on 2026-01-01 in New York
-    epoch = Epoch("etest", grid.iso_to_us("2026-01-02T02:00:00Z"))
-    r = recency([], [_row(0, 0, slug="p0")], epoch, "America/New_York", lambda p: ("Band A", "1977-05-08"))
-    assert r.artists_on(date(2026, 1, 1)) == ["Band A"]
-    assert r.artists_on(date(2026, 1, 2)) == []
-    piece = SimpleNamespace(kind="show", slug="p9", package="p9", artist="Band Z", year=1980)
-    r2 = r.with_piece(piece, epoch.epoch_us + 5, date(2026, 1, 2))
-    assert r2.artists_on(date(2026, 1, 2)) == ["Band Z"] and r.artists_on(date(2026, 1, 2)) == []
-    assert r2.last_aired_us("p9") == epoch.epoch_us + 5
+def test_shows_within_looks_back_only():
+    r = Recency()
+    for slug, artist, day, start in (("b", "B", "1990-01-01", 5 * H), ("a", "A", "1977-05-08", 1 * H),
+                                     ("n", None, "1980-01-01", 5 * H), ("u", "U", None, 5 * H)):
+        r = r.with_piece(show_piece(slug, artist=artist, date=day), start)        # out of order on purpose
+    assert r.shows_within(6 * H, 18 * H) == {("A", 1977), ("B", 1990), ("U", None)}
+    assert r.shows_within(6 * H, 5 * H) == {("B", 1990), ("U", None)}             # A is exactly 5 h back
+    assert r.shows_within(4 * H, 18 * H) == {("A", 1977)}                         # later shows don't count
+
+
+def test_with_piece_leaves_the_original_index_alone():
+    r = Recency().with_piece(show_piece("a", artist="A", date="1977-05-08"), H)
+    r2 = r.with_piece(show_piece("b", artist="B", date="1980-01-01"), 2 * H)
+    assert r.shows_within(3 * H, 18 * H) == {("A", 1977)} and r.count == 1
+    assert r2.shows_within(3 * H, 18 * H) == {("A", 1977), ("B", 1980)} and r2.last_aired_us("b") == 2 * H
 
 
 def test_a_partial_line_left_by_a_crash_is_not_joined_by_the_next_append(tmp_path):
@@ -125,7 +127,7 @@ def test_unusable_rows_are_skipped_not_loaded(tmp_path, caplog):
     with caplog.at_level(logging.WARNING):
         got = load_aired(ws)
     assert len(got) == 1 and len(caplog.records) == len(bad)
-    recency(got, [], EP, "UTC", lambda p: (None, None))               # does not raise
+    recency(got, [], EP, lambda p: (None, None))               # does not raise
     assert append_aired(ws, EP, [_row(0, 0)], 0, _end_us(5 * S)) == 0  # no duplicate
 
 
@@ -135,15 +137,6 @@ def test_a_row_is_due_exactly_at_its_end_instant(tmp_path):
     assert aired_rows_due(rows, EP, 0, _end_us(S) - 1) == []
 
 
-def test_a_datetime_for_a_local_date_raises(tmp_path):
-    r = Recency()
-    with pytest.raises(TypeError):
-        r.artists_on(datetime(2026, 1, 1))
-    with pytest.raises(TypeError):
-        r.artist_years_on("2026-01-01")
-
-
 def test_meta_with_a_non_string_date_gives_no_year():
-    r = recency([], [_row(0, 0, slug="p0")], EP, "UTC", lambda p: ("A", 19770508))
-    assert r.artist_years_on(date.fromisoformat(grid.us_to_iso(E)[:10])) == []
-    assert r.artists_on(date.fromisoformat(grid.us_to_iso(E)[:10])) == ["A"]
+    r = recency([], [_row(0, 0, slug="p0")], EP, lambda p: ("A", 19770508))
+    assert r.shows_within(E, H) == {("A", None)}
