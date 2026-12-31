@@ -94,15 +94,24 @@ exclude_adjacent = true      # default false
 - "Before" and "after" come from the clock's schedule for that date, not from
   what actually played. A neighbor that is itself a variety block contributes
   nothing; the lookup does not go past it.
+- The neighbors depend only on the clock and the occurrence: never on where a
+  projection started, and never on the block's name alone (one Afternoon Variety
+  block has different neighbors each weekday). Otherwise `schedule` and the
+  comparison would not match what airs.
 - Allowed only on a variety block. On a block with `profiles` the clock is
   invalid, which already alerts and plans on the last good clock.
 - **When nothing is left**, the exclusions give way in order: first the
   adjacent one, then the clock-wide one as today. A show drawn after the
   adjacent exclusion gave way records the bend `exclude_adjacent`, in the same
-  way `exclude_profiles` is recorded.
+  way `exclude_profiles` is recorded. If both gave way, both are recorded, in the
+  order rules, `exclude_adjacent`, `exclude_profiles`. `schedule` and `status`
+  must show the new names; `report.py` keeps its own list today and should share
+  the scheduler's.
 - Fill for a short profile block, and a degraded block's pool, stay as they are.
 - A show already announced as coming up still plays, even from a profile now
-  excluded. Its row must not be labelled as fill: a variety block has none.
+  excluded. Its row must not be labelled as fill: a variety block has none. Nor
+  does it join the block's own pool afterwards, so the live planner and a longer
+  projection see the same pool.
 - Leaving the flag out gives exactly today's pool.
 
 With the current clock and the flag on all three variety blocks:
@@ -127,10 +136,25 @@ With the current clock and the flag on all three variety blocks:
   second never-aired show from one profile, but never an early repeat or an
   artist clash.
 
-**Known limit.** The block search considers a bounded shortlist of
-highest-scoring shows that fit the time. If one profile ever holds nearly all
-the never-aired shows, the shortlist can be all that profile and the rule will
-be broken. Accepted; the comparison below shows whether it matters.
+**The rule must never be able to stop planning.** The search has the rule count
+written out as four in several places, including a second, inlined copy of the
+rules for pairs of shows. Missing one either raises when a repeat can't be
+avoided or silently ignores the rule for pairs. Everything as wide as the rule
+list takes its width from the rule list, and the shows already placed in the
+block are part of what the search is given.
+
+**Known limits, accepted:**
+
+- The block search considers a bounded shortlist of highest-scoring shows that
+  fit the time. If one profile ever holds nearly all the never-aired shows, the
+  shortlist can be all that profile and the rule will be broken. The comparison
+  below shows whether it matters.
+- A plan row does not record its profile. If a show already placed in the block
+  drops out of the library scan (being re-voiced, say), its profile is not
+  counted.
+- When a block needs more shows than there are profiles, options with fewer,
+  longer shows win. Only the all-day open block used without a clock is that
+  long.
 
 ## Checking it
 
@@ -144,13 +168,19 @@ be broken. Accepted; the comparison below shows whether it matters.
 - the flag rejected on a profile block;
 - `profile_repeat` with a persisted first show, with no profile, and in
   profile and degraded blocks;
+- planning completes when a repeat can't be avoided (a variety pool with one
+  profile);
+- the search's rule counts agreeing with `rules.violations` for every option
+  offered, pairs included, in a variety block with mixed profiles;
 - an announced show from a newly excluded profile;
 - the live planner, adding one show at a time, choosing the same shows as one
-  long projection (the scheduler's existing guarantee).
+  long projection (the scheduler's existing guarantee), over several days of a
+  clock whose neighbors change by weekday, with the flag on.
 
-The recorded golden plan for the concert-off case changes because the
-same-artist rule changed. It is regenerated on purpose, once, and its test keeps
-pinning "concert off changes nothing".
+The recorded golden plan for the concert-off case will change, probably mostly
+from `profile_repeat` in its open block. It is regenerated on purpose, once, after
+checking that the differences come from the new rules, and its test keeps pinning
+"concert off changes nothing".
 
 **Before-and-after comparison**, offline and read-only, on the real clock,
 library and airing history, over the same 8 weeks and the same seed:
@@ -166,8 +196,11 @@ library and airing history, over the same 8 weeks and the same seed:
   shows, never-aired shows left per profile, and planning time.
 - **Expected:** adjacent-profile shows at 0, artist returns and repeated
   profiles clearly down, missed starts no worse, planning time not noticeably
-  longer. Repeats may rise a little, most likely in bluegrass. Shawn judges the
-  result before deploying.
+  longer. Repeats may rise a little. Variety draws less on bluegrass and more
+  evenly on the rest, so the profiles to watch for running down faster are the
+  smaller 16:30 ones. Shawn judges the result before deploying.
+- Run over December's real airings, the counter should reproduce the figures
+  under "Why".
 
 ## Rollout
 
@@ -176,10 +209,10 @@ library and airing history, over the same 8 weeks and the same seed:
 2. Check a draft clock with `transmitter schedule --clock draft.toml`, then put
    `exclude_adjacent = true` on Early and Afternoon Variety.
 
-**Rolling back.** Older code rejects the new setting, and the scheduler saves a
-copy of each valid clock as `clock.last-good.toml`. Remove the setting from
-**both** files before installing an older build. Otherwise neither loads and the
-station plans all-day open time.
+**Rolling back.** Older code rejects the new setting. Remove it from `clock.toml`
+before installing an older build; the saved `clock.last-good.toml` then updates
+itself. If it is left in, neither file loads and the station plans all-day open
+time.
 
 The setting, the new rules and this rollback step go into
 `docs/playout-setup.md` 7.2 and `packages/transmitter/CLAUDE.md`.
