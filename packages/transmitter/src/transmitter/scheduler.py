@@ -20,7 +20,6 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Final, NamedTuple
-from zoneinfo import ZoneInfo
 
 from transmitter import concert, promises, rules
 from transmitter._blocksearch import (  # noqa: F401  (re-exported: tests reach these)
@@ -128,8 +127,8 @@ class _BlockRun:
             self.done = True
             return
         first = step.shows[0]
-        us, d, _ = ctx.day(start)
-        self._rec = self._rec.with_piece(first.piece, us, d)
+        us, _ = ctx.slot(start)
+        self._rec = self._rec.with_piece(first.piece, us)
         self._placed = placed + (first.piece,)
         self._start = start + first.frames + boundary
         self._ctx = _Ctx(occ, next_occ, self._rec, clock, epoch_us, seed, boundary, final, dates)
@@ -429,7 +428,6 @@ class _Projection:
     def __init__(self, inp: SchedulerInput):
         self.inp = inp
         self.clock = inp.clock
-        self.tz = ZoneInfo(inp.clock.timezone)
         self.gap = inp.gap_frames
         self.pools = _Pools(inp.pool, inp.clock, inp.gap_frames)
         # with concert breaks on, a boundary is estimated as gap, a typical assembled clip, gap
@@ -480,7 +478,7 @@ class _Projection:
 
     def _add(self, piece: Piece, frame: int) -> None:
         us = self._us(frame)
-        self.rec = self.rec.with_piece(piece, us, rules.local_date(us, self.tz))
+        self.rec = self.rec.with_piece(piece, us)
         self.start = frame + piece.frames + self.gap
         self.run_start = False
 
@@ -583,7 +581,7 @@ class _Projection:
         for p in fixed:
             starts.append(f)
             us = self._us(f)
-            rec = rec.with_piece(p, us, rules.local_date(us, self.tz))
+            rec = rec.with_piece(p, us)
             f += p.frames + self.B
         tail = None
         if i >= len(self.promise):                  # the promise ends here: the block goes on by the run
@@ -695,7 +693,7 @@ class _Projection:
             if y is not None:
                 last = step.shows[0].piece
                 us = self._us(l_start)
-                rec = self.rec.with_piece(last, us, rules.local_date(us, self.tz))
+                rec = self.rec.with_piece(last, us)
                 xrun = self._run_for(x, x_start, (), rec, last.artist, getattr(run, "next_offset", 0),
                                      extra_used=(last.slug,))
                 if not self._in_window(y, xrun.complete()[-1].landing):
@@ -897,7 +895,7 @@ class _Projection:
             rec = self.rec
             for piece, start in named:
                 us = self._us(start)
-                rec = rec.with_piece(piece, us, rules.local_date(us, self.tz))
+                rec = rec.with_piece(piece, us)
             last = named[-1][0]
             zrun = self._new_run(zocc, landing, (), rec, last.artist, extra_used=tuple(p.slug for p, _ in named))
             zstep = zrun.step(0)

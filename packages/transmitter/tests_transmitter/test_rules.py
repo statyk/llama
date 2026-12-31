@@ -25,25 +25,25 @@ def occ(prefer=()):
                       date(2026, 11, 2))
 
 
-def aired(rec, piece, us, day):
-    return rec.with_piece(piece, us, day)
+def aired(rec, piece, us):
+    return rec.with_piece(piece, us)
 
 
 def test_never_aired_outranks_recently_aired():
     a = show_piece("a", artist="A", date="1980-01-05")
     b = show_piece("b", artist="B", date="1980-01-06")
-    rec = aired(Recency(), a, SLOT - DAY, date(2026, 11, 1))
+    rec = aired(Recency(), a, SLOT - DAY)
     ck = clock()
     assert rules.score(b, occ(), rec, ck, SLOT) == 1.0
     assert rules.score(a, occ(), rec, ck, SLOT) == pytest.approx(0.9 / 45)
     # past the gap the term saturates at 0.9: never aired still ranks first
-    rec_old = aired(Recency(), a, SLOT - 90 * DAY, date(2026, 8, 4))
+    rec_old = aired(Recency(), a, SLOT - 90 * DAY)
     assert rules.score(a, occ(), rec_old, ck, SLOT) == pytest.approx(0.9)
 
 
 def test_gap_zero_disables_the_gap_rule_without_dividing():
     a = show_piece("a", artist="A", date="1980-01-05")
-    rec = aired(Recency(), a, SLOT - HOUR, date(2026, 11, 2))
+    rec = aired(Recency(), a, SLOT - HOUR)
     ck = clock(concert_gap_days=0)
     # gap 0: the recency term grows over GAP0_RECENCY_HORIZON_DAYS (an hour ago: almost nothing)
     assert rules.score(a, occ(), rec, ck, SLOT) == pytest.approx(0.9 * (1 / 24) / 365)
@@ -58,7 +58,7 @@ def test_gap_zero_ranks_least_recently_aired_first():
     shows = {}
     for days in (1, 60, 400):
         p = shows[days] = show_piece(f"s{days}", artist=f"A{days}", date="1980-01-05")
-        rec = aired(rec, p, SLOT - days * DAY, date(2026, 11, 2))
+        rec = aired(rec, p, SLOT - days * DAY)
     never = show_piece("n", artist="N", date="1980-01-05")
     score = {k: rules.score(p, occ(), rec, ck, SLOT) for k, p in shows.items()}
     assert rules.score(never, occ(), rec, ck, SLOT) == 1.0 > score[400] > score[60] > score[1]
@@ -71,7 +71,7 @@ def test_gap_zero_ranks_least_recently_aired_first():
 
 def test_huge_gap_loads_and_scores_without_overflow():
     a = show_piece("a", artist="A", date="1980-01-05")
-    rec = aired(Recency(), a, SLOT - 400 * DAY, date(2025, 9, 28))
+    rec = aired(Recency(), a, SLOT - 400 * DAY)
     ck = clock(concert_gap_days=1e300)
     assert 0.0 <= rules.score(a, occ(), rec, ck, SLOT) < 1e-290
     assert rules.violations([a], None, occ(), rec, ck, [SLOT])[1] == 1
@@ -106,10 +106,9 @@ def test_huge_weights_score_infinite_not_nan():
 
 def test_violations_count_each_rule():
     ck = clock()
-    today = date(2026, 11, 2)
     earlier = show_piece("e", artist="Day", date="1977-05-08")
     gapped = show_piece("g", artist="Gap", date="1990-01-01")
-    rec = aired(aired(Recency(), earlier, SLOT - 2 * HOUR, today), gapped, SLOT - 3 * DAY, date(2026, 10, 30))
+    rec = aired(aired(Recency(), earlier, SLOT - 2 * HOUR), gapped, SLOT - 3 * DAY)
     o = occ()
     # adjacency: same artist as prev_artist, then as the show before it
     adj = [show_piece("a1", artist="Prev", date="1980-01-01"), show_piece("a2", artist="Prev", date="1981-01-01")]
@@ -119,27 +118,27 @@ def test_violations_count_each_rule():
     x = show_piece("x", artist="X", date="1980-02-02")
     y = show_piece("y", artist="Y", date="1980-02-03")
     assert rules.violations([x, y, x], None, o, rec, ck, [SLOT, SLOT + HOUR, SLOT + 2 * HOUR]) == (0, 1, 1, 1)
-    # artist_day: the artist already aired today; era: same artist and year today
+    # artist_window: the artist aired 2 h ago; era: same artist and year 2 h ago
     other_year = show_piece("d1", artist="Day", date="1980-01-01")
     same_year = show_piece("d2", artist="Day", date="1977-12-31")
     assert rules.violations([other_year], None, o, rec, ck, [SLOT]) == (0, 0, 1, 0)
     assert rules.violations([same_year], None, o, rec, ck, [SLOT]) == (0, 0, 1, 1)
-    # the next local day is clean (SLOT + 5 h is past local midnight)
-    assert rules.violations([same_year], None, o, rec, ck, [SLOT + 5 * HOUR]) == (0, 0, 0, 0)
+    # past local midnight but 7 h later: still inside the window; 18 h later is clean
+    assert rules.violations([same_year], None, o, rec, ck, [SLOT + 5 * HOUR]) == (0, 0, 1, 1)
+    assert rules.violations([same_year], None, o, rec, ck, [SLOT + 16 * HOUR]) == (0, 0, 0, 0)
 
 
 def test_violations_single_artist_exemption():
     # spec "What counts as a bend": a single-artist pool cannot avoid the same artist in a
-    # pair or twice a day, so for its shows (`exempt`) those two rules are not applied;
+    # pair or within the window, so for its shows (`exempt`) those two rules are not applied;
     # gap and era (same artist and year: avoidable within the pool) still are
     ck = clock()
-    today = date(2026, 11, 2)
     earlier = show_piece("e", artist="GD", date="1972-01-01")
     gapped = show_piece("g", artist="GD", date="1990-01-01")
-    rec = aired(aired(Recency(), earlier, SLOT - 2 * HOUR, today), gapped, SLOT - 3 * DAY, date(2026, 10, 30))
+    rec = aired(aired(Recency(), earlier, SLOT - 2 * HOUR), gapped, SLOT - 3 * DAY)
     o = occ()
     a1 = show_piece("a1", artist="GD", date="1980-01-01")
-    a2 = show_piece("a2", artist="GD", date="1972-06-01")       # era: 1972 already aired today
+    a2 = show_piece("a2", artist="GD", date="1972-06-01")       # era: 1972 aired 2 h before
     a3 = show_piece("a3", artist="GD", date="1980-05-05")       # era: 1980 earlier in the sequence
     seq, starts = [a1, a2, a3, gapped], [SLOT + i * HOUR for i in range(4)]
     assert rules.violations(seq, "GD", o, rec, ck, starts) == (4, 1, 4, 2)
@@ -153,6 +152,51 @@ def test_violations_single_artist_exemption():
     assert rules.violations([a1, fill], "GD", o, rec, ck, starts[:2]) == (2, 0, 2, 0)
 
 
+def test_artist_window_is_18_elapsed_hours():
+    ck, o, us = clock(), occ(), 1
+    mine = show_piece("m", artist="A", date="1980-01-01")
+
+    def v(ago, year="1990"):
+        rec = Recency().with_piece(show_piece("e", artist="A", date=f"{year}-05-05"), SLOT - ago)
+        return rules.violations([mine], None, o, rec, ck, [SLOT])
+
+    assert rules.ARTIST_WINDOW_HOURS == 18
+    assert v(18 * HOUR) == (0, 0, 0, 0)                  # exactly 18 h: fine
+    assert v(18 * HOUR - us) == (0, 0, 1, 0)
+    assert v(18 * HOUR - us, year="1980") == (0, 0, 1, 1)
+    assert v(18 * HOUR, year="1980") == (0, 0, 0, 0)
+
+
+def test_artist_window_crosses_midnight_and_ignores_the_date():
+    ck, o = clock(), occ()
+    late = show_piece("dtb04", artist="DTB", date="2004-12-30")
+    again = show_piece("dtb08", artist="DTB", date="2008-12-31")
+    t0, t1 = iso_to_us("2026-12-31T03:31:57Z"), iso_to_us("2026-12-31T19:24:00Z")     # 22:31, then 14:24
+    assert rules.violations([again], None, o, Recency().with_piece(late, t0), ck, [t1]) == (0, 0, 1, 0)
+    # the same local date but over 18 h apart: 00:15 and 22:45
+    t0, t1 = iso_to_us("2026-12-31T05:15:00Z"), iso_to_us("2027-01-01T03:45:00Z")
+    assert rules.violations([again], None, o, Recency().with_piece(late, t0), ck, [t1]) == (0, 0, 0, 0)
+
+
+def test_artist_window_is_elapsed_time_over_the_autumn_change():
+    # 22:31 EDT on 2026-10-31; clocks go back at 02:00; 18 h later is 15:31 EST
+    ck, o = clock(), occ()
+    rec = Recency().with_piece(show_piece("a", artist="A", date="1980-01-01"), iso_to_us("2026-11-01T02:31:00Z"))
+    b = show_piece("b", artist="A", date="1990-01-01")
+    assert rules.violations([b], None, o, rec, ck, [iso_to_us("2026-11-01T20:30:00Z")])[2] == 1
+    assert rules.violations([b], None, o, rec, ck, [iso_to_us("2026-11-01T20:31:00Z")])[2] == 0
+
+
+def test_artist_window_within_a_sequence():
+    ck, o = clock(), occ()
+    a, x, b = (show_piece("a", artist="A", date="1980-01-01"), show_piece("x", artist="X", date="1970-01-01"),
+               show_piece("b", artist="A", date="1980-09-09"))
+    at = [SLOT, SLOT + HOUR, SLOT + 17 * HOUR]
+    assert rules.violations([a, x, b], None, o, Recency(), ck, at) == (0, 0, 1, 1)
+    at[2] = SLOT + 18 * HOUR
+    assert rules.violations([a, x, b], None, o, Recency(), ck, at) == (0, 0, 0, 0)
+
+
 def test_violations_ignore_unknown_artists_and_years():
     ck = clock()
     a = show_piece("a", artist=None, date=None)
@@ -161,7 +205,7 @@ def test_violations_ignore_unknown_artists_and_years():
 
 
 def test_rules_are_hardest_first():
-    assert rules.RULES == ("adjacency", "gap", "artist_day", "era")
+    assert rules.RULES == ("adjacency", "gap", "artist_window", "era")
 
 
 def test_tie_rank_is_stable_and_seeded():

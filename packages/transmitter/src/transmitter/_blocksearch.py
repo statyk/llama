@@ -20,7 +20,7 @@ violations, then value.
 A single-artist pool (spec "What counts as a bend"): when the occurrence's
 own pool (the block's profile pool; the open pool for an open or degraded
 occurrence) has exactly one known artist, its shows are candidates with
-`exempt` set, and adjacency and artist_day are not counted for them: the
+`exempt` set, and adjacency and artist_window are not counted for them: the
 pool makes both impossible, so they are not applied within it at all (and,
 never broken by those shows, are never bends of theirs). Fill shows come
 from the open pool and are counted as always. Gap and era still apply.
@@ -44,7 +44,6 @@ import bisect
 import heapq
 import math
 from collections.abc import Sequence
-from datetime import date
 from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
@@ -81,24 +80,27 @@ class _C:
         self.last = rec.last_aired_us(self.pkg) if self.pkg is not None else None
         self.tie = rules.tie_rank(seed, self.slug)
         self.i = -1
-        self.exempt = exempt          # from a single-artist pool: no adjacency or artist_day
+        self.exempt = exempt          # from a single-artist pool: no adjacency or artist_window
 
 
 class _Seq:
     """A sequence of added shows: where the next show would start, the rule
-    counts so far, each show's surplus term (score - 1.0) and the per-date
-    artists added."""
-    __slots__ = ("shows", "next", "viol", "terms", "prev", "pkgs", "day_a", "day_ay")
+    counts so far, each show's surplus term (score - 1.0) and the added
+    shows' uses, (start_us, artist, year), where the artist is known."""
+    __slots__ = ("shows", "next", "viol", "terms", "prev", "pkgs", "uses")
 
-    def __init__(self, shows, nxt, viol, terms, prev, pkgs, day_a, day_ay):
+    def __init__(self, shows, nxt, viol, terms, prev, pkgs, uses):
         self.shows = shows
         self.next = nxt
         self.viol = viol
         self.terms = terms
         self.prev = prev
         self.pkgs = pkgs
-        self.day_a = day_a
-        self.day_ay = day_ay
+        self.uses = uses
+
+    def recent(self, us: int) -> list[tuple[str, int | None]]:
+        """(artist, year) of the added shows inside the artist window of `us`."""
+        return [(a, y) for t, a, y in self.uses if 0 <= us - t < rules.ARTIST_WINDOW_US]
 
 
 def _tie(shows) -> tuple[str, ...]:
@@ -160,7 +162,7 @@ class _Ctx:
         self.tz = ZoneInfo(clock.timezone)
         self.epoch = epoch_us
         self.rec = rec
-        self.days = rules.RecDays(rec)
+        self.recent = rules.RecentShows(rec)
         self.gap = clock.rotation.concert_gap_days
         self.otd = rules.on_this_day_weight(occ, clock)
         self.ranges = rules.year_ranges(occ)
@@ -172,19 +174,19 @@ class _Ctx:
         # the window in frames: LO is the first frame at or after lo, HI the last at or before hi
         self.LO = -((-(next_occ.lo_us - epoch_us) * SAMPLE_RATE) // _US_PER_FRAME_NUM)
         self.HI = ((next_occ.hi_us - epoch_us + 1) * SAMPLE_RATE - 1) // _US_PER_FRAME_NUM
-        self._dates: dict[int, tuple[date, str]] = {} if dates is None else dates
+        self._dates: dict[int, str] = {} if dates is None else dates
 
     def at_us(self, frame: int) -> int:
         return self.epoch + frame * _US_PER_FRAME_NUM // SAMPLE_RATE
 
-    def day(self, frame: int) -> tuple[int, date, str]:
+    def slot(self, frame: int) -> tuple[int, str]:
+        """A start frame's instant and its local month-day (for on-this-day)."""
         us = self.at_us(frame)
-        hit = self._dates.get(us)
-        if hit is None:
+        md = self._dates.get(us)
+        if md is None:
             d = rules.local_date(us, self.tz)
-            hit = (d, f"{d.month:02d}-{d.day:02d}")
-            self._dates[us] = hit
-        return us, hit[0], hit[1]
+            md = self._dates[us] = f"{d.month:02d}-{d.day:02d}"
+        return us, md
 
     def cand(self, piece: Piece, exempt: bool = False) -> _C:
         return _C(piece, self.ranges, self.rec, self.seed, exempt)
@@ -195,37 +197,34 @@ class _Ctx:
             s += self.otd
         return s
 
-    def viol(self, c: _C, us: int, d: date, seq: _Seq) -> tuple[int, int, int, int]:
+    def viol(self, c: _C, us: int, seq: _Seq) -> tuple[int, int, int, int]:
         a = c.artist
         free = c.exempt
         adj = 1 if a and a == seq.prev and not free else 0
         gap = 1 if (self.gap > 0 and c.pkg is not None
                     and (c.pkg in seq.pkgs or rules.gap_hit(c.last, us, self.gap))) else 0
-        day = era = 0
+        window = era = 0
         if a:
-            ra, ray = self.days.get(d)
-            if not free and (a in ra or a in seq.day_a.get(d, ())):
-                day = 1
-            if c.year is not None and ((a, c.year) in ray or (a, c.year) in seq.day_ay.get(d, ())):
+            ra, ray = self.recent.get(us)
+            here = seq.recent(us)
+            if not free and (a in ra or any(a == b for b, _ in here)):
+                window = 1
+            if c.year is not None and ((a, c.year) in ray or (a, c.year) in here):
                 era = 1
-        return adj, gap, day, era
+        return adj, gap, window, era
 
     def base(self, start_frame: int, prev: str | None) -> _Seq:
-        return _Seq((), start_frame, _CLEAN, (), prev, frozenset(), {}, {})
+        return _Seq((), start_frame, _CLEAN, (), prev, frozenset(), ())
 
     def extend(self, seq: _Seq, c: _C) -> _Seq:
-        us, d, md = self.day(seq.next)
-        v = self.viol(c, us, d, seq)
-        day_a, day_ay = dict(seq.day_a), dict(seq.day_ay)
-        if c.artist:
-            day_a[d] = day_a.get(d, frozenset()) | {c.artist}
-            if c.year is not None:
-                day_ay[d] = day_ay.get(d, frozenset()) | {(c.artist, c.year)}
+        us, md = self.slot(seq.next)
+        v = self.viol(c, us, seq)
+        uses = seq.uses + ((us, c.artist, c.year),) if c.artist else seq.uses
         pv = seq.viol
         return _Seq(seq.shows + (c,), seq.next + c.frames + self.boundary,
                     (pv[0] + v[0], pv[1] + v[1], pv[2] + v[2], pv[3] + v[3]),
                     seq.terms + (self.score(c, us, md) - 1.0,), c.artist,
-                    seq.pkgs | {c.pkg} if c.pkg is not None else seq.pkgs, day_a, day_ay)
+                    seq.pkgs | {c.pkg} if c.pkg is not None else seq.pkgs, uses)
 
     def landing(self, seq: _Seq) -> int:
         return seq.next - self.boundary + self.final
@@ -285,7 +284,7 @@ class _Search:
         if hit is not None:
             return hit
         ctx = self.ctx
-        us, _, md = ctx.day(seq.next)
+        us, md = ctx.slot(seq.next)
         cands = self.pool.cands
         scores = [0.0] * len(cands)
         avail = []
@@ -304,13 +303,13 @@ class _Search:
 
     def singles(self, seq: _Seq, offer) -> None:
         ctx = self.ctx
-        us, d, md = ctx.day(seq.next)
+        us, md = ctx.slot(seq.next)
         taken = self._taken(seq)
         pv = seq.viol
         for c in self.pool.cands:
             if c.slug in taken:
                 continue
-            v = ctx.viol(c, us, d, seq)
+            v = ctx.viol(c, us, seq)
             offer(seq.shows, (c,), (pv[0] + v[0], pv[1] + v[1], pv[2] + v[2], pv[3] + v[3]),
                   seq.terms + (ctx.score(c, us, md) - 1.0,), seq.next + c.frames + ctx.final)
 
@@ -340,7 +339,7 @@ class _Search:
         ctx, pool = self.ctx, self.pool
         frames = pool.frames
         order, scores, rank = self.ranking(seq)
-        us1, d1, _ = ctx.day(seq.next)
+        us1, _ = ctx.slot(seq.next)
         taken = self._taken(seq)
         pv = seq.viol
         gap_on = ctx.gap > 0
@@ -354,15 +353,17 @@ class _Search:
                 partners = self._near(i0, i1, taken, f)
             if not partners:
                 continue
-            v1 = ctx.viol(f, us1, d1, seq)
+            v1 = ctx.viol(f, us1, seq)
             t1 = seq.terms + (scores[f.i] - 1.0,)
-            us2, d2, md2 = ctx.day(n2)
-            # the state after f, inline: its artist, package and per-date artists
+            us2, md2 = ctx.slot(n2)
+            # the state after f, inline: its artist, package and the shows inside the window of g
             fa, fy, fp = f.artist, f.year, f.pkg
-            ra2, ray2 = ctx.days.get(d2)
-            sa2 = seq.day_a.get(d2, frozenset())
-            say2 = seq.day_ay.get(d2, frozenset())
-            same_day = d2 == d1
+            ra2, ray2 = ctx.recent.get(us2)
+            here = seq.recent(us2)
+            if fa and us2 - us1 < rules.ARTIST_WINDOW_US:
+                here.append((fa, fy))
+            ra2 = ra2.union(b for b, _ in here)
+            ray2 = ray2.union(here)
             base_shows = seq.shows + (f,)
             b0, b1, b2, b3 = pv[0] + v1[0], pv[1] + v1[1], pv[2] + v1[2], pv[3] + v1[3]
             for g in partners:
@@ -371,17 +372,16 @@ class _Search:
                 adj = 1 if a and a == fa and not free else 0
                 gp = 1 if (gap_on and g.pkg is not None
                            and (g.pkg == fp or g.pkg in seq.pkgs or rules.gap_hit(g.last, us2, ctx.gap))) else 0
-                day = era = 0
+                recent = era = 0
                 if a:
-                    if not free and (a in ra2 or a in sa2 or (same_day and a == fa)):
-                        day = 1
-                    y = g.year
-                    if y is not None and ((a, y) in ray2 or (a, y) in say2 or (same_day and a == fa and y == fy)):
+                    if not free and a in ra2:
+                        recent = 1
+                    if g.year is not None and (a, g.year) in ray2:
                         era = 1
                 s = rules.recency_term(g.last, us2, ctx.gap) + g.pref
                 if g.md is not None and g.md == md2:
                     s += ctx.otd
-                offer(base_shows, (g,), (b0 + adj, b1 + gp, b2 + day, b3 + era), t1 + (s - 1.0,),
+                offer(base_shows, (g,), (b0 + adj, b1 + gp, b2 + recent, b3 + era), t1 + (s - 1.0,),
                       n2 + g.frames + ctx.final)
 
     def _top_in_range(self, i0, i1, order, rank, taken, f) -> list[_C]:
@@ -434,13 +434,13 @@ class _Search:
         room = ctx.HI - seq.next - ctx.final
         order, _, _ = self.ranking(seq)
         cands = self.pool.cands
-        us, d, _ = ctx.day(seq.next)
+        us, _ = ctx.slot(seq.next)
         best, best_v = None, None
         for i in order:                    # best score first: the first clean one wins
             c = cands[i]
             if c.frames > room:
                 continue
-            v = ctx.viol(c, us, d, seq)
+            v = ctx.viol(c, us, seq)
             if best_v is None or v < best_v:
                 best, best_v = c, v
                 if v == _CLEAN:

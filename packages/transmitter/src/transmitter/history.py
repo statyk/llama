@@ -7,14 +7,13 @@ scheduler's rotation rules.
 a corrupt line skipped with a warning, never raising). Identity is
 `(epoch_id, start_frame)`, so a restart never double-appends."""
 
+import bisect
 import json
 import logging
 import os
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, fields
-from datetime import date, datetime, timedelta, timezone
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from transmitter import grid
 from transmitter.layout import PlanRow
@@ -152,24 +151,18 @@ def append_aired(ws: Workspace, epoch: Epoch, rows: Sequence[PlanRow], pub_last:
     return len(new)
 
 
-def _local_date(us: int, tz: str) -> date:
-    dt = datetime(1970, 1, 1, tzinfo=timezone.utc) + timedelta(microseconds=us)
-    return dt.astimezone(ZoneInfo(tz)).date()
-
-
-def _check_date(d: Any) -> date:
-    if isinstance(d, datetime) or not isinstance(d, date):
-        raise TypeError(f"local_date must be a datetime.date, got {type(d).__name__}")
-    return d
+# one show use: (start_us, artist, year)
+ShowUse = tuple[int, str, int | None]
 
 
 @dataclass(frozen=True)
 class Recency:
     """Indexed at build time: shows by package, other kinds by clip slug, and
-    show uses by local date. `with_piece` copies only the entries it touches."""
+    the uses of shows with a known artist in start order. `with_piece` copies
+    the index it extends."""
     _aired: Mapping[str, int] = field(default_factory=dict)
     _used: Mapping[str, int] = field(default_factory=dict)
-    _by_date: Mapping[date, tuple[tuple[str, int | None], ...]] = field(default_factory=dict)
+    _shows: tuple[ShowUse, ...] = ()
     count: int = 0
 
     def last_aired_us(self, package: str) -> int | None:
@@ -178,50 +171,55 @@ class Recency:
     def last_used_us(self, clip_slug: str) -> int | None:
         return self._used.get(clip_slug)
 
-    def artists_on(self, local_date: date) -> list[str]:
-        return [a for a, _ in self._by_date.get(_check_date(local_date), ())]
+    def shows_within(self, slot_us: int, window_us: int) -> frozenset[tuple[str, int | None]]:
+        """(artist, year) of every show that started at or before `slot_us`
+        and less than `window_us` before it."""
+        lo = bisect.bisect_right(self._shows, slot_us - window_us, key=_start_of)
+        hi = bisect.bisect_right(self._shows, slot_us, key=_start_of)
+        return frozenset((a, y) for _, a, y in self._shows[lo:hi])
 
-    def artist_years_on(self, local_date: date) -> list[tuple[str, int]]:
-        return [(a, y) for a, y in self._by_date.get(_check_date(local_date), ()) if y is not None]
-
-    def with_piece(self, piece: Any, start_us: int, local_date: date) -> "Recency":
+    def with_piece(self, piece: Any, start_us: int) -> "Recency":
         """A new index including a piece the projection itself chose."""
-        d = _check_date(local_date)
-        aired, used, by_date = dict(self._aired), dict(self._used), dict(self._by_date)
-        _index(aired, used, by_date, start_us, d, piece.kind, piece.slug, piece.package, piece.artist, piece.year)
-        return Recency(aired, used, by_date, self.count + 1)
+        aired, used, shows = dict(self._aired), dict(self._used), self._shows
+        _index(aired, used, start_us, piece.kind, piece.slug, piece.package)
+        if piece.kind == "show" and piece.artist:
+            i = bisect.bisect_right(shows, start_us, key=_start_of)          # nearly always the end
+            shows = shows[:i] + ((start_us, piece.artist, piece.year),) + shows[i:]
+        return Recency(aired, used, shows, self.count + 1)
 
 
-def _index(aired: dict, used: dict, by_date: dict, start_us: int, d: date, kind: str, slug: str,
-           package: str | None, artist: str | None, year: int | None) -> None:
+def _start_of(use: ShowUse) -> int:
+    return use[0]
+
+
+def _index(aired: dict, used: dict, start_us: int, kind: str, slug: str, package: str | None) -> None:
     if kind == "show":
         if package is not None:
             aired[package] = max(start_us, aired.get(package, start_us))
-        if artist:
-            by_date[d] = by_date.get(d, ()) + ((artist, year),)
     else:
         used[slug] = max(start_us, used.get(slug, start_us))
 
 
-def recency(aired: Sequence[AiredRow], rows: Sequence[PlanRow], epoch: Epoch, tz: str,
+def recency(aired: Sequence[AiredRow], rows: Sequence[PlanRow], epoch: Epoch,
             meta_of: Callable[[str], tuple[str | None, str | None]]) -> Recency:
     """Aired rows plus persisted plan rows, deduped by (epoch_id, start_frame);
     `meta_of(package)` gives (artist, date) from the current scan."""
     seen: set[tuple[str, int]] = set()
     a_idx: dict[str, int] = {}
     u_idx: dict[str, int] = {}
-    d_idx: dict[date, tuple[tuple[str, int | None], ...]] = {}
+    shows: list[ShowUse] = []
 
     def add(epoch_id: str, start_frame: int, start_us: int, kind: str, slug: str, package: str | None) -> None:
         if (epoch_id, start_frame) in seen:
             return
         seen.add((epoch_id, start_frame))
         artist, d = meta_of(package) if package else (None, None)
-        _index(a_idx, u_idx, d_idx, start_us, _local_date(start_us, tz), kind, slug, package, artist,
-               _date_parts(d)[0])
+        _index(a_idx, u_idx, start_us, kind, slug, package)
+        if kind == "show" and artist:
+            shows.append((start_us, artist, _date_parts(d)[0]))
 
     for a in aired:
         add(a.epoch_id, a.start_frame, grid.iso_to_us(a.start), a.kind, a.slug, a.package or package_of(a))
     for r in rows:
         add(epoch.epoch_id, r.start_frame, _start_us(epoch, r.start_frame), r.kind, r.slug, package_of(r))
-    return Recency(a_idx, u_idx, d_idx, len(seen))
+    return Recency(a_idx, u_idx, tuple(sorted(shows, key=_start_of)), len(seen))

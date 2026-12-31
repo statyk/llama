@@ -27,9 +27,12 @@ if TYPE_CHECKING:
     from transmitter.history import Recency
     from transmitter.pieces import Piece
 
-RULES = ("adjacency", "gap", "artist_day", "era")
+RULES = ("adjacency", "gap", "artist_window", "era")
 
 DAY_US = 86_400_000_000
+# artist_window and era look back this far, start to start, in elapsed time (never by date)
+ARTIST_WINDOW_HOURS = 18
+ARTIST_WINDOW_US = ARTIST_WINDOW_HOURS * 3_600_000_000
 NEVER_AIRED = 1.0
 AIRED_CEILING = 0.9
 # With concert_gap_days = 0 the recency term grows over this many days instead
@@ -100,18 +103,20 @@ def score(p: "Piece", occ: "Occurrence", rec: "Recency", clock: "ClockConfig", s
     return s
 
 
-class RecDays:
-    """`Recency`'s per-local-date artists and (artist, year) pairs as cached sets."""
+class RecentShows:
+    """`Recency`'s artists and (artist, year) pairs inside the artist window of
+    a slot, as sets cached per slot."""
 
     def __init__(self, rec: "Recency"):
         self.rec = rec
-        self._cache: dict[date, tuple[frozenset, frozenset]] = {}
+        self._cache: dict[int, tuple[frozenset, frozenset]] = {}
 
-    def get(self, d: date) -> tuple[frozenset, frozenset]:
-        hit = self._cache.get(d)
+    def get(self, slot_us: int) -> tuple[frozenset, frozenset]:
+        hit = self._cache.get(slot_us)
         if hit is None:
-            hit = (frozenset(self.rec.artists_on(d)), frozenset(self.rec.artist_years_on(d)))
-            self._cache[d] = hit
+            uses = self.rec.shows_within(slot_us, ARTIST_WINDOW_US)
+            hit = (frozenset(a for a, _ in uses), frozenset(u for u in uses if u[1] is not None))
+            self._cache[slot_us] = hit
         return hit
 
 
@@ -122,25 +127,23 @@ def violations(seq: Sequence["Piece"], prev_artist: str | None, occ: "Occurrence
 
     adjacency: same artist as the show before (the first against `prev_artist`);
     gap: aired within `concert_gap_days`, or earlier in this sequence;
-    artist_day: artist already on that local date (history or earlier here);
-    era: same artist and year already on that local date. Era implies
-    artist_day, by definition, except on an exempt show.
+    artist_window: the artist started a show less than `ARTIST_WINDOW_HOURS`
+    before (history or earlier here); exactly that long before is fine;
+    era: the same with the same show year. Era implies artist_window, by
+    definition, except on an exempt show.
 
     `exempt` (slugs): shows drawn from a single-artist pool, for which
-    adjacency and artist_day are not counted (spec "What counts as a bend":
+    adjacency and artist_window are not counted (spec "What counts as a bend":
     a rule the pool makes impossible is not applied within that pool at
     all). Their artist still counts against the shows after them that are
     not exempt; gap and era apply to them as to any show."""
-    tz = ZoneInfo(clock.timezone)
     gap_days = clock.rotation.concert_gap_days
-    days = RecDays(rec)
-    adj = gap = day = era = 0
+    recent = RecentShows(rec)
+    adj = gap = window = era = 0
     prev = prev_artist
     seen: set[str] = set()
-    seq_a: dict[date, set] = {}
-    seq_ay: dict[date, set] = {}
+    placed: list[tuple[int, str, int | None]] = []          # (start, artist, year) earlier in `seq`
     for p, s in zip(seq, starts_us, strict=True):
-        d = local_date(s, tz)
         artist, year, pkg = p.artist, p.year, p.package
         free = p.slug in exempt
         if artist and prev == artist and not free:
@@ -148,15 +151,14 @@ def violations(seq: Sequence["Piece"], prev_artist: str | None, occ: "Occurrence
         if pkg is not None and gap_days > 0 and (pkg in seen or gap_hit(rec.last_aired_us(pkg), s, gap_days)):
             gap += 1
         if artist:
-            ra, ray = days.get(d)
-            if not free and (artist in ra or artist in seq_a.get(d, ())):
-                day += 1
-            if year is not None and ((artist, year) in ray or (artist, year) in seq_ay.get(d, ())):
+            ra, ray = recent.get(s)
+            here = [y for t, a, y in placed if a == artist and 0 <= s - t < ARTIST_WINDOW_US]
+            if not free and (artist in ra or here):
+                window += 1
+            if year is not None and ((artist, year) in ray or year in here):
                 era += 1
-            seq_a.setdefault(d, set()).add(artist)
-            if year is not None:
-                seq_ay.setdefault(d, set()).add((artist, year))
+            placed.append((s, artist, year))
         if pkg is not None:
             seen.add(pkg)
         prev = artist
-    return adj, gap, day, era
+    return adj, gap, window, era

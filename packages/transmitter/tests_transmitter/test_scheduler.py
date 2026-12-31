@@ -99,7 +99,7 @@ def live(inp: SchedulerInput, until_frame: int, ahead: int = 2) -> list[PlanRow]
         pp = project(dataclasses.replace(inp, rows=tuple(rows), rec=rec, start_frame=start, run_start=rs),
                      ahead=ahead)[0]
         rows.append(to_row(pp, len(rows)))
-        rec = rec.with_piece(pp.piece, at(pp.start_frame), ld(at(pp.start_frame)))
+        rec = rec.with_piece(pp.piece, at(pp.start_frame))
         start, rs = pp.end_frame + inp.gap_frames, False
     return rows
 
@@ -139,7 +139,7 @@ def test_first_piece_continues_a_partly_filled_block():
     b = occ(clock, "b")
     row = PlanRow(seq=0, slug="x150", dir="x150", key=x.key, start_frame=fr(18 * 60), frames=x.frames,
                   run_start=True, block="b", nominal_start=b.nominal_iso, role="show", miss=False, package="x150")
-    rec = Recency().with_piece(x, at(row.start_frame), ld(at(row.start_frame)))
+    rec = Recency().with_piece(x, at(row.start_frame))
     pieces = project(mk(pool, clock, rows=[row], start=row.end_frame + GAP, run_start=False, rec=rec))
     assert pieces[0].role == "id" and pieces[0].block == "b" and pieces[0].start_frame == row.end_frame + GAP
     added = shows_of(pieces, occ(clock, "b"))
@@ -175,7 +175,7 @@ def test_phase1_prefix_is_extended_mid_block():
     old = sp("old", 60, "Old Band")
     pool = [old, sp("s1", 118, "S1"), sp("s2", 118, "S2"), sp("s3", 60, "S3"), clip("id-a", 10)]
     row = PlanRow(seq=0, slug="old", dir="old", key=old.key, start_frame=fr(13 * 60), frames=old.frames)
-    rec = Recency().with_piece(old, at(row.start_frame), ld(at(row.start_frame)))
+    rec = Recency().with_piece(old, at(row.start_frame))
     pieces = project(mk(pool, clock, rows=[row], start=row.end_frame + GAP, run_start=False, rec=rec))
     b = occ(clock, "b")
     assert pieces[0].role == "id" and (pieces[0].block, pieces[0].nominal_start) == b.key
@@ -239,7 +239,7 @@ def test_appending_first_pieces_reproduces_one_projection(ahead):
     rec = Recency()
     for i, p in enumerate(pool[:120:3]):
         when = E - (i + 1) * DAY // 3
-        rec = rec.with_piece(p, when, ld(when))
+        rec = rec.with_piece(p, when)
     inp = mk(pool, REPRO_CLOCK, start=fr(12 * 60), rec=rec)
     until = fr(12 * 60) + fr(36 * 60)
     one = project(inp, until_frame=until)
@@ -256,8 +256,8 @@ OPEN = clk({"name": "o", "start": "00:00", "wiggle_minutes": 60})
 
 def test_station_id_between_shows_rotates_least_recent_first():
     pool = [sp(f"s{i}", 120, f"Act {i}") for i in range(14)] + IDS
-    rec = Recency().with_piece(IDS[0], E - MIN * 60, ld(E - MIN * 60))        # id-a: an hour ago
-    rec = rec.with_piece(IDS[1], E - MIN * 600, ld(E - MIN * 600))            # id-b: ten hours ago
+    rec = Recency().with_piece(IDS[0], E - MIN * 60)        # id-a: an hour ago
+    rec = rec.with_piece(IDS[1], E - MIN * 600)            # id-b: ten hours ago
     pieces = project(mk(pool, OPEN, rec=rec))
     ids = [p.piece.slug for p in pieces if p.role == "id"]
     assert ids[:6] == ["id-c", "id-b", "id-a", "id-c", "id-b", "id-a"]
@@ -492,7 +492,7 @@ def test_used_is_the_shows_started_in_the_24_hours_before_a_run():
                   run_start=True, block="o", nominal_start=occ(clock, "o", -1).nominal_iso, role="show",
                   miss=False, package="fav")
     # yesterday's block continues after fav with other shows up to midnight
-    rec = Recency().with_piece(fav, at(row.start_frame), ld(at(row.start_frame)))
+    rec = Recency().with_piece(fav, at(row.start_frame))
     pieces = project(mk(pool, clock, rows=[row], start=row.end_frame + GAP, run_start=False, rec=rec))
     today = shows_of(pieces, occ(clock, "o"))
     favs = [p for p in today if p.piece.slug == "fav"]
@@ -629,7 +629,7 @@ def test_block_bends_match_the_block_plan_and_sit_on_the_show_that_bent_them():
                 {"name": "n", "start": "16:00"})
     a1, b1, b2 = sp("a1", 119, "A"), sp("b1", 119.5, "B"), sp("b2", 119.7, "B")
     pool = [a1, b1, b2] + [sp(f"o{i}", 100, f"O{i}", profile="o") for i in range(6)]
-    rec = Recency().with_piece(a1, E - 10 * DAY, ld(E - 10 * DAY))
+    rec = Recency().with_piece(a1, E - 10 * DAY)
     pieces = project(mk(pool, clock, start=fr(12 * 60), rec=rec))
     b, n = occ(clock, "b"), occ(clock, "n")
     plan = scheduler.fill_block(b, n, start_frame=fr(12 * 60), placed=(), own_pool=[a1, b1, b2], open_pool=pool,
@@ -650,8 +650,8 @@ def test_one_fill_cause_per_block_whatever_the_id_lengths():
     # the block 55 s late and call it "pool-short".
     id5a, id5b, id60 = clip("id-a", 5), clip("id-b", 5), clip("id-z", 60)
     s1, s2, s3 = sp("s1", 60, "S1"), sp("s2", 60, "S2"), sp("s3", 70, "S3")
-    rec = Recency().with_piece(id60, E - MIN, ld(E - MIN))              # the long ID rotates last
-    rec = rec.with_piece(sp("xs3", 60, "S3"), E + 8 * 60 * MIN, ld(E + 8 * 60 * MIN))
+    rec = Recency().with_piece(id60, E - MIN)              # the long ID rotates last
+    rec = rec.with_piece(sp("xs3", 60, "S3"), E + 8 * 60 * MIN)
     b_ = 2 * GAP + id5a.frames
     t0 = at(fr(12 * 60) + s3.frames + s1.frames + 2 * b_)
     nominal = E + (14 * 60 + 45) * MIN
@@ -720,7 +720,7 @@ def test_a_persisted_later_turns_a_later_last_boundary_into_an_id():
         f += pc.frames + GAP
     rec = Recency()
     for r, pc in zip(rows, (a1, lat, a2)):
-        rec = rec.with_piece(pc, at(r.start_frame), ld(at(r.start_frame)))
+        rec = rec.with_piece(pc, at(r.start_frame))
     pieces = project(mk(pool, clock, rows=rows, start=f, run_start=False, rec=rec))
     assert [p.role for p in pieces[:2]] == ["id", "show"] and pieces[1].block == "o"
     assert not any(p.role == "later" and p.block == "o" for p in pieces)
