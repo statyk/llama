@@ -48,13 +48,14 @@
 ### Task 1: Rolling same-artist window
 
 **Files:**
-- Modify: `src/transmitter/history.py` (`Recency`, `_index`, `recency`), `src/transmitter/rules.py`, `src/transmitter/_blocksearch.py`, `src/transmitter/scheduler.py` (`with_piece` calls)
+- Modify: `src/transmitter/history.py` (`Recency`, `_index`, `recency`), `src/transmitter/rules.py`, `src/transmitter/_blocksearch.py`, `src/transmitter/scheduler.py` (`with_piece` calls), `src/transmitter/pipeline.py` and `src/transmitter/service.py` (`recency` calls)
 - Test: `tests_transmitter/test_history.py`, `test_rules.py`, `test_scheduler_block.py`, and the `with_piece` calls in `test_scheduler.py`, `test_scheduler_concert.py`
 
 **Interfaces:**
 - Produces:
   - `history.Recency.with_piece(piece, start_us: int) -> Recency` (the `local_date` argument is gone)
   - `history.Recency.shows_within(slot_us: int, window_us: int) -> frozenset[tuple[str, int | None]]`: `(artist, year)` of every show with a known artist and `0 <= slot_us - start_us < window_us`. Replaces `artists_on` and `artist_years_on`.
+  - `history.recency(aired, rows, epoch, meta_of) -> Recency` (the unused `tz` argument is gone)
   - `rules.ARTIST_WINDOW_HOURS = 18`, `rules.ARTIST_WINDOW_US`
   - `rules.RecentShows(rec).get(slot_us) -> tuple[frozenset[str], frozenset[tuple[str, int]]]`: artists, and `(artist, year)` pairs with a known year; cached per slot. Replaces `RecDays`.
   - `rules.RULES == ("adjacency", "gap", "artist_window", "era")` (Task 2 adds the fifth)
@@ -136,7 +137,7 @@ Expected: failures on `ARTIST_WINDOW_HOURS`, `shows_within` and `with_piece()`'s
 
 - [ ] **Step 4: Implement**
 
-- `Recency` keeps shows with a known artist as one tuple of `(start_us, artist, year)` sorted by `start_us`; `shows_within` bisects it. `with_piece` appends when the piece is newest (the usual case), else inserts in order. `recency()` keeps its signature; `tz` becomes unused, so drop it there and at both callers (`pipeline.py`, `service.py`) and in `test_history.py`.
+- `Recency` keeps shows with a known artist as one tuple of `(start_us, artist, year)` sorted by `start_us`; `shows_within` bisects it. `with_piece` appends when the piece is newest (the usual case), else inserts in order. Drop `tz` from `recency()`, its two callers and `test_history.py`.
 - In `rules.violations`, a show counts against earlier shows of the sequence by the same `0 <= difference < ARTIST_WINDOW_US` test.
 - In `_blocksearch`, `_Seq.day_a` and `day_ay` become one tuple of `(start_us, artist, year)` for the added shows, used by `_Ctx.viol` and by the inlined copy in `pairs` (where the first show of the pair counts only if it started inside the window before the second). `_Ctx.day` still supplies the local month-day for on-this-day.
 - Remove `_check_date`, `history._local_date` and any `local_date` helper left without a caller.
@@ -144,9 +145,7 @@ Expected: failures on `ARTIST_WINDOW_HOURS`, `shows_within` and `with_piece()`'s
 - [ ] **Step 5: Run the transmitter suite**
 
 Run: `./.venv/bin/python -m pytest -q packages/transmitter`
-Expected: only `test_concert_off_is_today` may fail. `test_every_offered_option_counts_and_scores_as_rules_does` must pass: it is what ties the inlined pair rules to `rules.violations`. Rename `artist_day` in the remaining tests to `artist_window`.
-
-If the golden test fails, print the rows that differ, confirm each is explained by an artist inside or outside 18 hours, and regenerate the fixture with the exact expression the test uses for `got`, one row per line. Say in the commit message what changed.
+Expected: all pass, the golden plan unchanged. `test_every_offered_option_counts_and_scores_as_rules_does` must pass: it is what ties the inlined pair rules to `rules.violations`. Rename `artist_day` in the remaining tests to `artist_window`.
 
 - [ ] **Step 6: Commit** `transmitter: same-artist and era rules use a rolling 18 h window`
 
@@ -156,7 +155,7 @@ If the golden test fails, print the rows that differ, confirm each is explained 
 
 **Files:**
 - Modify: `src/transmitter/rules.py`, `src/transmitter/_blocksearch.py`
-- Test: `tests_transmitter/test_rules.py`, `tests_transmitter/test_scheduler_block.py`, `tests_transmitter/fixtures/concert_off_golden.jsonl`
+- Test: `tests_transmitter/test_rules.py`, `tests_transmitter/test_scheduler_block.py`, `tests_transmitter/test_pipeline_concert.py`, `tests_transmitter/fixtures/concert_off_golden.jsonl`
 
 **Interfaces:**
 - Consumes: `rules.RULES` and the search as Task 1 leaves them.
@@ -241,14 +240,27 @@ Expected: failures on the missing rule and tuple widths.
 - `_choose` seeds `ctx.base` with the profiles of `placed`.
 - The inlined copy in `pairs` counts the partner against the sequence's profiles and the first show's.
 
-- [ ] **Step 4: Run the transmitter suite, then the golden**
+- [ ] **Step 4: Run the transmitter suite and repair the tests the rule rightly changes**
 
 Run: `./.venv/bin/python -m pytest -q packages/transmitter`
-Expected: `test_concert_off_is_today` fails, nothing else. (`test_fill_block_is_fast_on_a_3000_piece_pool` guards the hot loops; if it fails, make the helper cheaper rather than loosening the test.)
+Expected: exactly these fail, because their variety pools hold only one or two profiles. Any other failure is a bug in the code.
 
-Compare old and new golden rows: the first difference must fall in open block `c`, where the old plan repeated profile `o` with `p` or `q` shows available; later differences may follow from it. Regenerate as in Task 1 and re-run: all pass.
+| Test | Repair |
+|---|---|
+| `test_scheduler_block.py::test_single_artist_pool_prefers_a_fresh_pair_over_a_recent_single`, both `open` cases | The same pair must still win; expect `bends == ("profile_repeat",)` in the open cases and `()` in the others |
+| `test_scheduler_block.py::test_value_is_the_score_surplus_minus_the_distance_term` | Give the placed show and the candidates different profiles; the expected picks stay as they are |
+| `test_pipeline_concert.py`: `test_appends_a_concert_row_with_the_assembled_clip`, `test_pass2_bucket_only_difference_keeps_pass1_wording`, `test_named_shows_are_placed_by_later_steps`, `test_render_replan_keeps_an_earlier_promise` | Give the fixture library (`library(8)`, only indie and jazz) enough profiles that its open blocks need no repeat; keep the assertions |
+| `test_scheduler_concert.py::test_concert_off_is_today` | Step 5 |
 
-- [ ] **Step 5: Commit** `transmitter: discourage a second show from one profile in a variety block`
+The bucket test was seen making 12 assemblies for 11 breaks under this rule. If that survives the wider fixture, find out why and say so in the commit; don't relax the count to make it pass.
+
+(`test_fill_block_is_fast_on_a_3000_piece_pool` guards the hot loops; if it fails, make the helper cheaper rather than loosening the test.)
+
+- [ ] **Step 5: Regenerate the golden plan, once**
+
+Compare old and new rows first: the first difference must fall in open block `c`, where the old plan repeated profile `o` with `p` or `q` shows available; later differences may follow from it. Then write the fixture with the exact expression the test uses for `got`, one row per line, and re-run the suite: all pass.
+
+- [ ] **Step 6: Commit** `transmitter: discourage a second show from one profile in a variety block`
 
 ---
 
@@ -270,11 +282,11 @@ Compare old and new golden rows: the first difference must fall in open block `c
 
 ```python
 def _week():
-    return clock(BlockConfig(name="var", start="13:00", exclude_adjacent=True),
-                 BlockConfig(name="south", start="16:30", days=["mon"], profiles=["southern"]),
-                 BlockConfig(name="funk", start="16:30", days=["sat"], profiles=["funk"]),
-                 BlockConfig(name="late", start="22:00"),
-                 BlockConfig(name="am", start="07:00", profiles=["bluegrass"]))
+    return clock({"name": "var", "start": "13:00", "exclude_adjacent": True},
+                 {"name": "south", "start": "16:30", "days": ["mon"], "profiles": ["southern"]},
+                 {"name": "funk", "start": "16:30", "days": ["sat"], "profiles": ["funk"]},
+                 {"name": "late", "start": "22:00"},
+                 {"name": "am", "start": "07:00", "profiles": ["bluegrass"]})
 
 
 def test_adjacent_profiles_follow_the_weekday():
@@ -334,7 +346,7 @@ And, with the same helpers, one test each for:
 - **adjacent gives way:** pool of only `blue` and `south`; Monday's `var` plays, and its first show's `bends` is `("exclude_adjacent",)` with no later show in the block repeating it.
 - **both give way:** the same pool with `exclude=("blue", "south")`; `bends` on that first show is `("exclude_adjacent", "exclude_profiles")`.
 - **an announced excluded show:** a persisted concert row on Monday naming a `blue` show for `var` (build it as the promise tests in `test_scheduler_concert.py` do). The show is placed, with `fill is None` and `degraded` false; continuing live from there equals one projection.
-- **the flag arriving mid-block:** a persisted `blue` show already in Monday's `var`, `fill` None; the projection continues the block and adds no second `blue` show.
+- **the flag arriving mid-block:** a persisted `blue` show already in Monday's `var`, `fill` None; the projection continues the block without raising. Make the test depend on the flag: every never-aired show in the pool is `blue` or `south`, and the `jam` and `indie` shows aired 100 days ago. The added shows are `jam` or `indie` with the flag, and `south` without it.
 
 `test_report.py`: `report.BEND_ORDER is scheduler.BEND_ORDER`, and a row with `bends=("profile_repeat", "exclude_adjacent")` shows both names in `block_views` and in the summary line.
 
@@ -371,22 +383,24 @@ Expected: all pass, the golden unchanged.
 - Create: `scripts/compare_rotation.py`, `tests_transmitter/test_compare_rotation.py`, `docs/superpowers/2026-12-31-rotation-rules-comparison.md`
 
 **Interfaces:**
-- Consumes: only names that exist in **both** the old code (`69d5f7f6`) and the new: `clock.load_clock`, `clock.occurrences`, `scheduler.SchedulerInput`, `scheduler.project`, `history.load_aired`, `history.recency`, `planner.read_plan`, `pieces`, `station`, `grid`. `recency` lost its `tz` argument in Task 1, so the script passes it only when `inspect.signature` has it. It must not import `transmitter.rules` for counting.
+- Consumes: only names that exist in **both** the old code (`69d5f7f6`) and the new: `clock.load_clock`, `clock.occurrences`, `scheduler.SchedulerInput`, `scheduler.project`, `workspace.Workspace`, `workspace.load_epoch`, `history.load_aired`, `history.recency`, `planner.read_plan`, `pieces`, `station`, `grid`. `recency` lost its `tz` argument in Task 1, so the script passes it only when `inspect.signature` has it. It must not import `transmitter.rules` for counting.
 - Produces:
   - `project` mode: writes the chosen shows as JSONL, one object per show with `start_us, frames, slug, artist, year, profile, block, nominal_start, miss, fill`, plus a sidecar JSON with `transmitter.__file__`, the clock file name, library mode, planning seconds and never-aired shows left per profile
   - `count_shows(shows: list[dict], clock, prior: list[dict]) -> dict` with keys `shows, artist_returns_under_18h, artist_returns_across_midnight, adjacent_profile_shows, variety_blocks, variety_blocks_repeating_profile, missed_starts, fill_minutes, repeats_by_profile`; `prior` is history used for returns and repeats but not counted itself. Grateful Dead returns are left out of the two return counts. Neighbors are worked out inside the script from the sorted occurrences.
 
 - [ ] **Step 1: Write the failing tests** for `count_shows` with hand-made show dicts (load the script by path with `importlib`, as `measure_scheduler.py`'s test does if it has one): a return at 17 h 59 min across midnight counts in both return keys, at exactly 18 h in neither, a Grateful Dead return in neither; a `southern` show in Monday's afternoon variety block counts as adjacent and on Tuesday does not; two `jam` shows in one variety occurrence count one repeating block and in a profile block none; a show in `prior` makes a later airing a repeat for its profile.
 
-- [ ] **Step 2: Run and see it fail**, then implement. `project` mode takes `--root --clock --library eligible|delivered --aired --plan --epoch --profiles --weeks 8 --seed --scan-cache --out`, and continues from the end of the persisted plan. `--profiles` is `emcee status --json` output (`slug`, `profile`); it overrides each piece's profile, because a pending package does not yet record the profile emcee will voice it as. Reuse `load_pool` from `measure_scheduler.py`. Library access is read-only.
+- [ ] **Step 2: Run and see it fail**, then implement. `project` mode takes `--root --clock --library eligible|delivered --workspace --profiles --weeks 8 --seed --scan-cache --out`, and continues from the end of the persisted plan. `--workspace` is a folder holding copies of `aired.jsonl`, `plan.jsonl` and `epoch.json`, because the loaders take a `Workspace`; refuse `~/.transmitter` itself. `--profiles` is `emcee status --json` output (`slug`, `profile`); it overrides each piece's profile, because a pending package does not yet record the profile emcee will voice it as. Reuse `load_pool` from `measure_scheduler.py`. Library access is read-only.
 
-- [ ] **Step 3: Check the counter on real airings**
+- [ ] **Step 3: Fetch the inputs and check the counter on real airings**
 
-Inputs are in `~/.llama-harness/rotation-rules/inputs/`. Over `aired-2026-12-30.jsonl`, shows with `start > "2026-12-01"` (string comparison, UTC) and profiles from `emcee-status.json`, expect: 152 variety shows in 90 variety blocks, 22 adjacent-profile shows, 14 blocks repeating a profile. A difference is a counter bug or an error in the spec's "Why": find out which before going on.
+Copy from hugo, read-only: `mkdir -p ~/.llama-harness/rotation-rules/inputs/ws && scp hugo:.transmitter/{aired.jsonl,plan.jsonl,epoch.json,clock.toml} ~/.llama-harness/rotation-rules/inputs/ws/`. `aired-2026-12-30.jsonl` and `emcee-status.json` are already in `inputs/`.
+
+Count with that clock (`count` mode reads any JSONL of aired rows). Over `aired-2026-12-30.jsonl`, shows with `start > "2026-12-01"` (string comparison, UTC) and profiles from `emcee-status.json`, expect: 152 variety shows in 90 variety blocks, 22 adjacent-profile shows, 14 blocks repeating a profile. A difference is a counter bug or an error in the spec's "Why": find out which before going on.
 
 - [ ] **Step 4: Run the comparison**
 
-- Copy from hugo, read-only, into the inputs folder: `scp hugo:.transmitter/{aired.jsonl,plan.jsonl,epoch.json,clock.toml} ~/.llama-harness/rotation-rules/inputs/`. Use the seed from hugo's `config.toml` `[planner]` (default if absent); print only that value, since the file may hold other settings.
+- Use the seed from hugo's `config.toml` `[planner]` (default if absent); print only that value, since the file may hold other settings.
 - Make `clock-b.toml` from that clock with `exclude_adjacent = true` on `early-variety` and `afternoon-variety`.
 - Old code: `git archive 69d5f7f6 packages/transmitter/src | tar -x -C <scratch>/old`, then run with `PYTHONPATH=<scratch>/old/packages/transmitter/src ./.venv/bin/python ...`. The sidecar's `transmitter.__file__` must point into `<scratch>/old`, or the A runs measured the new code.
 - Scan once per library mode with `--scan-cache`, then do the four projections (A and B, eligible and delivered) in parallel. A 50-week projection took about 13 s in October, so this is quick; the scan over NFS is the slow part.
