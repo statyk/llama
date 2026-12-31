@@ -12,15 +12,13 @@ from datetime import datetime, timezone
 from types import MappingProxyType
 from zoneinfo import ZoneInfo
 
-from transmitter import rules
 from transmitter.announce import Needed
 from transmitter.clock import ClockConfig
 from transmitter.grid import FRAME_SAMPLES, SAMPLE_RATE, frame_to_us, iso_to_us
 from transmitter.layout import CONCERT_ROLE, PlanRow
-from transmitter.scheduler import EXCLUDE_BEND, PlannedPiece
+from transmitter.scheduler import BEND_ORDER, PlannedPiece
 from transmitter.workspace import Epoch
 
-BEND_ORDER = rules.RULES + (EXCLUDE_BEND,)
 FILL_CAUSES = ("pool-short", "structural")
 _US_PER_DAY = 86_400_000_000
 FILL_LABELS = {"pool-short": "pool short", "structural": "longer than max_shows"}

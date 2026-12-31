@@ -470,6 +470,109 @@ def test_exclude_profiles_bends_when_the_open_pool_is_empty():
     assert not any("exclude_profiles" in p.bends for p in kept)
 
 
+def adj_clock(flag=True, exclude=()):
+    """A bluegrass morning, a variety block, then a different profile block on Mondays than on
+    other days, then an open evening."""
+    return clk({"name": "am", "start": "06:00", "profiles": ["blue"], "max_shows": 1},
+               {"name": "var", "start": "09:00", "exclude_adjacent": flag},
+               {"name": "mon", "start": "13:00", "days": ["mon"], "profiles": ["south"], "max_shows": 1},
+               {"name": "rest", "start": "13:00", "days": ["tue", "wed", "thu", "fri", "sat", "sun"],
+                "profiles": ["funk"], "max_shows": 1},
+               {"name": "eve", "start": "16:00"}, exclude=exclude)
+
+
+ADJ = adj_clock()
+
+
+def adjpool(*profiles):
+    return [sp(f"{p}{i}", 118 + i * 0.5, f"{p} act {i}", profile=p)
+            for p in profiles or ("blue", "south", "funk", "jam", "indie") for i in range(12)]
+
+
+def var_shows(pieces, clock=ADJ, day=0):
+    return shows_of(pieces, occ(clock, "var", day))
+
+
+def test_exclude_adjacent_by_weekday_live_and_projected():
+    inp = mk(adjpool(), ADJ, start=fr(6 * 60))
+    until = fr(4 * 24 * 60)
+    pieces = project(inp, until_frame=until)
+    for day, out in ((0, {"blue", "south"}), (1, {"blue", "funk"}), (2, {"blue", "funk"})):
+        got = {p.piece.profile for p in var_shows(pieces, day=day)}
+        assert got and not got & out
+    rows = live(inp, until)
+    want = [to_row(p, i) for i, p in enumerate(pieces)]
+    n = min(len(rows), len(want))
+    assert n > 20 and rows[:n] == want[:n]
+
+
+def test_without_the_flag_a_neighbors_profile_may_play():
+    clock = adj_clock(flag=False)
+    pieces = project(mk(adjpool("blue", "jam"), clock, start=fr(6 * 60)))
+    assert "blue" in {p.piece.profile for p in var_shows(pieces, clock)}
+
+
+@pytest.mark.parametrize("exclude,bends", [((), ("exclude_adjacent",)),
+                                           (("blue", "south"), ("exclude_adjacent", "exclude_profiles"))])
+def test_exclusions_give_way_when_nothing_is_left(exclude, bends):
+    clock = adj_clock(exclude=exclude)
+    pieces = project(mk(adjpool("blue", "south"), clock, start=fr(6 * 60)))
+    got = var_shows(pieces, clock)
+    assert len(got) >= 2 and [p.bends for p in got] == [bends] + [()] * (len(got) - 1)
+
+
+def _after_am(inp):
+    """`inp` with Monday's `am` show persisted, and the frame `var` starts at."""
+    am = project(inp)[0]
+    assert am.block == "am" and am.role == "show"
+    return (to_row(am, 0),), am.end_frame + GAP, inp.rec.with_piece(am.piece, at(am.start_frame))
+
+
+def _agrees_live(inp, until):
+    want = [to_row(p, len(inp.rows) + i) for i, p in enumerate(project(inp, until_frame=until))]
+    rows = live(inp, until)[len(inp.rows):]
+    n = min(len(rows), len(want))
+    assert n > 4 and rows[:n] == want[:n]
+
+
+def test_an_announced_show_from_an_excluded_profile_still_plays():
+    # announced for Monday's `var` before the flag arrived: it plays, and is no block's fill
+    inp = mk(adjpool(), ADJ, start=fr(6 * 60))
+    rows, start, rec = _after_am(inp)
+    var = occ(ADJ, "var")
+    named = next(p for p in inp.pool if p.profile == "blue" and p.slug != rows[0].slug)
+    said = PlanRow(seq=1, slug="concert-x", dir="concert", key="k", start_frame=start, frames=fr(0.3),
+                   run_start=False, kind="interstitial", block=var.key[0], nominal_start=var.key[1],
+                   role="concert", named_shows=(named.slug,), piece_ids=("0123456789ab",))
+    inp = mk(inp.pool, ADJ, rows=rows + (said,), start=said.end_frame + GAP, run_start=False, rec=rec)
+    first = shows_of(project(inp))[0]
+    assert (first.piece.slug, first.block) == (named.slug, "var")
+    assert first.fill is None and first.bends == () and not first.degraded
+    _agrees_live(inp, fr(30 * 60))
+
+
+@pytest.mark.parametrize("flag,added", [(True, {"jam", "indie"}), (False, {"south"})])
+def test_the_flag_arriving_while_a_block_is_on_air(flag, added):
+    # a `blue` show already placed in Monday's `var`; jam and indie have aired, blue and south have not
+    clock = adj_clock(flag=flag)
+    pool = adjpool("blue", "south", "jam", "indie")
+    rec = Recency()
+    for p in pool:
+        if p.profile in ("jam", "indie"):
+            rec = rec.with_piece(p, E - 100 * DAY)
+    rows, start, rec = _after_am(mk(pool, clock, start=fr(6 * 60), rec=rec))
+    on_air = next(p for p in pool if p.profile == "blue" and p.slug != rows[0].slug)
+    var = occ(clock, "var")
+    row = PlanRow(seq=1, slug=on_air.slug, dir=on_air.dir, key=on_air.key, start_frame=start,
+                  frames=on_air.frames, run_start=False, kind="show", block=var.key[0],
+                  nominal_start=var.key[1], role="show", miss=False, package=on_air.package)
+    inp = mk(pool, clock, rows=rows + (row,), start=row.end_frame + GAP, run_start=False,
+             rec=rec.with_piece(on_air, at(start)))
+    got = var_shows(project(inp), clock)
+    assert got and {p.piece.profile for p in got} <= added and all(p.fill is None for p in got)
+    _agrees_live(inp, fr(30 * 60))
+
+
 def test_plan_error_only_when_no_show_is_eligible():
     with pytest.raises(PlanError, match="no eligible packages to plan"):
         project(mk(IDS, OPEN))

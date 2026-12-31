@@ -199,8 +199,9 @@ def fill_block(occ: Occurrence, next_occ: Occurrence, *, start_frame: int, place
 
 # --- part 2: the projection -------------------------------------------------
 
+ADJACENT_BEND = "exclude_adjacent"
 EXCLUDE_BEND = "exclude_profiles"
-_BEND_ORDER = rules.RULES + (EXCLUDE_BEND,)
+BEND_ORDER = rules.RULES + (ADJACENT_BEND, EXCLUDE_BEND)
 _CHUNK_US = 14 * 86_400_000_000
 
 # `used` for a run starting at frame F: the shows (persisted or projected) that
@@ -243,7 +244,8 @@ class PlannedPiece:
     that the run continuing after it does not), and never twice in a block, so
     a sum of `bends` over a block's rows counts each of the block's bends once.
     `exclude_profiles` is written on the block's first show drawn from the
-    open pool when `[open] exclude_profiles` was bent."""
+    open pool when `[open] exclude_profiles` was bent, and `exclude_adjacent`
+    on a variety block's first show when its own exclusion was."""
     piece: Piece
     start_frame: int
     run_start: bool
@@ -307,15 +309,35 @@ class _Pools:
         # the boundary estimate: one gap with no ID pool, else gap, a typical ID, gap
         self.boundary = gap if not self.ids else 2 * gap + statistics.median_low(p.frames for p in self.ids)
         self._own: dict[str, list[Piece]] = {}
+        self._open: dict[frozenset[str], list[Piece]] = {}      # the open pool less some profiles
 
     def own(self, occ: Occurrence) -> list[Piece]:
         if occ.is_open:
-            return self.open
+            return self._not_adjacent(occ) or self.open
         hit = self._own.get(occ.block.name)
         if hit is None:
             profiles = set(occ.block.profiles)
             hit = self._own[occ.block.name] = [p for p in self.shows if p.profile in profiles]
         return hit
+
+    def _not_adjacent(self, occ: Occurrence) -> list[Piece]:
+        """A variety block's pool, less its neighbors' profiles when it asks for that.
+        Empty when nothing is left, or when the clock-wide exclusion already gave
+        way (this one gives way first). Kept per set of profiles, never per block
+        name: one block has different neighbors on different days."""
+        out = occ.adjacent_profiles if occ.block.exclude_adjacent else frozenset()
+        if not out:
+            return self.open
+        if self.open_bent:
+            return []
+        hit = self._open.get(out)
+        if hit is None:
+            hit = self._open[out] = [p for p in self.open if p.profile not in out]
+        return hit
+
+    def adjacent_bent(self, occ: Occurrence) -> bool:
+        """Whether a variety block's `exclude_adjacent` had to give way."""
+        return occ.is_open and not self._not_adjacent(occ)
 
     def degraded(self, occ: Occurrence) -> bool:
         return not occ.is_open and not self.own(occ)
@@ -601,7 +623,9 @@ class _Projection:
                  prev_artist: str | None, extra_used: Iterable[str] = ()) -> _BlockRun:
         own = self.pools.own(occ)
         current = occ.key == self.occ.key
-        if placed and self.extra_own and own and current:
+        # (a variety block has no fill to mistake them for, and its pool must be the one a longer
+        # projection, which never rebuilds `extra_own`, sees)
+        if placed and self.extra_own and own and current and not occ.is_open:
             have = {p.slug for p in own}
             own = own + [p for p in self.extra_own if p.slug not in have]
         return _BlockRun(occ, self.occs.after(occ), start_frame=start, placed=placed, own_pool=own,
@@ -958,9 +982,9 @@ class _Projection:
             self.run_k = k + 1
         else:
             in_own = any(p.slug == slug for p in self.pools.own(occ))
-            # a degraded block writes fill None for every show (as its run does); an
-            # open block's own pool is the open pool, so `in_own` already covers it
-            fill = None if (in_own or self.pools.degraded(occ)) else (run.cause or "structural")
+            # only a profile block has fill: a degraded block writes None for every show (as its
+            # run does), and so does a variety block, even for a show its exclusions now leave out
+            fill = None if (in_own or occ.is_open or self.pools.degraded(occ)) else (run.cause or "structural")
             bends, degraded = (), self.pools.degraded(occ)
             self.run = None
         pp = PlannedPiece(piece, s, self.run_start, occ.block.name, occ.nominal_iso, "show",
@@ -978,7 +1002,9 @@ class _Projection:
         own = set(step.bends) - set(nxt.bends if nxt is not None else ())
         if self.pools.open_bent and (self.occ.is_open or run.degraded or is_fill):
             own.add(EXCLUDE_BEND)
-        bends = tuple(b for b in _BEND_ORDER if b in own and b not in self.placed_bends)
+        if self.pools.adjacent_bent(self.occ):
+            own.add(ADJACENT_BEND)
+        bends = tuple(b for b in BEND_ORDER if b in own and b not in self.placed_bends)
         return (run.cause if is_fill else None), bends
 
     def _placed_show(self, piece: Piece, s: int, bends: tuple[str, ...]) -> None:

@@ -84,15 +84,15 @@ def engine(**kw):
 
 
 def varied_library():
-    """`library(8)` (indie and jazz, which the profile blocks need) and one act each of six other
-    profiles, so an open block can be filled without repeating a profile."""
-    return library(8) + [{**p, "profile": q} for p, q in zip(library(14)[8:], ("jam", "funk", "folk", "blues",
-                                                                               "soul", "reggae"))]
+    """`library(8)` (indie and jazz, which the profile blocks need) and one act each of four other
+    profiles: with only two profiles, an open block is planned around repeating them least
+    (`profile_repeat`), and few breaks have three shows to name."""
+    return library(8) + [{**p, "profile": q} for p, q in zip(library(12)[8:], ("jam", "funk", "folk", "blues"))]
 
 
 def concert_station(tmp_path, *, announce=ANNOUNCE, pieces=True, voiced=True, lead_hours=1.5, eng=None,
                     **asm):
-    """`clock_station`'s world (14 acts, short titled blocks, 3 IDs) with 7-minute shows,
+    """`clock_station`'s world (12 acts, short titled blocks, 3 IDs) with 7-minute shows,
     announcements switched on and every needed piece voiced."""
     st, logs = make_station(tmp_path, engine=eng or engine(), clock=short_clock(), lead_hours=lead_hours,
                             packages=varied_library(), ids=("a", "b", "c"))

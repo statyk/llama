@@ -1,7 +1,7 @@
 """Pure report formatting: block views and the summary."""
 
 from tests_transmitter.helpers import show_piece
-from transmitter import report
+from transmitter import report, scheduler
 from transmitter.announce import Needed
 from transmitter.clock import BlockConfig, ClockConfig
 from transmitter.grid import frame_to_us, iso_to_us, us_to_iso
@@ -50,6 +50,14 @@ def test_block_views_report_slip_fill_cause_and_bends():
     assert b.shows[0].estimated and b.breaks == ("station ID id-x",)
     assert [n.id for n in b.missing] == ["abc123"] and a.missing == ()
     assert abs(b.slip_minutes - (106 * FR_MIN * 1024 / 44_100 - 120 * 60) / 60) < 1e-6
+
+
+def test_every_bend_the_scheduler_records_is_shown():
+    assert report.BEND_ORDER is scheduler.BEND_ORDER
+    rows = [row(0, "s1", 10, 50, bends=("exclude_profiles", "exclude_adjacent", "profile_repeat"))]
+    views = report.block_views(rows, [], CLOCK, EPOCH)
+    assert views[0].bends == ("profile_repeat", "exclude_adjacent", "exclude_profiles")
+    assert set(report.summary(views, 3_600_000_000).bends) == set(views[0].bends)
 
 
 def test_summary_counts():

@@ -71,6 +71,48 @@ def test_spring_forward_collapses_and_drops():
     assert day[0].block.name == "b"
 
 
+def _week():
+    return clock({"name": "var", "start": "13:00", "exclude_adjacent": True},
+                 {"name": "south", "start": "16:30", "days": ["mon"], "profiles": ["southern"]},
+                 {"name": "funk", "start": "16:30", "days": ["sat"], "profiles": ["funk"]},
+                 {"name": "late", "start": "22:00"},
+                 {"name": "am", "start": "07:00", "profiles": ["bluegrass"]})
+
+
+def test_adjacent_profiles_follow_the_weekday():
+    t0 = us(datetime(2026, 11, 2, tzinfo=NY))                       # a Monday
+    got = {o.local_date.strftime("%a"): o.adjacent_profiles
+           for o in occurrences(_week(), t0, t0 + 7 * 86_400_000_000) if o.block.name == "var"}
+    assert got["Mon"] == {"bluegrass", "southern"} and got["Sat"] == {"bluegrass", "funk"}
+    assert got["Tue"] == {"bluegrass"}                              # its next neighbor is a variety block
+
+
+def test_adjacent_profiles_do_not_depend_on_where_the_span_starts():
+    t0 = us(datetime(2026, 11, 2, tzinfo=NY))
+    day = 86_400_000_000
+    whole = {o.key: o.adjacent_profiles for o in occurrences(_week(), t0, t0 + 14 * day)}
+    for i in range(14):
+        for o in occurrences(_week(), t0 + i * day + day // 2, t0 + i * day + day // 2 + 1):
+            assert o.adjacent_profiles == whole[o.key]
+
+
+def test_a_block_collapsed_by_a_clock_change_is_nobodys_neighbor():
+    # 2027-03-14: 02:30 does not exist and resolves to b's 03:00, so `a` has no occurrence that day
+    c = clock({"name": "z", "start": "00:00", "exclude_adjacent": True},
+              {"name": "a", "start": "02:30", "profiles": ["gone"]},
+              {"name": "b", "start": "03:00", "profiles": ["there"]})
+    start = us(datetime(2027, 3, 13, 12, 0, tzinfo=NY))
+    z = {o.local_date.isoformat(): o.adjacent_profiles
+         for o in occurrences(c, start, start + 3 * 86_400_000_000) if o.block.name == "z"}
+    assert z["2027-03-14"] == {"there"} and z["2027-03-15"] == {"gone", "there"}
+
+
+def test_exclude_adjacent_is_only_for_variety_blocks(tmp_path):
+    bad(tmp_path, HEAD + BLK + 'profiles = ["dead"]\nexclude_adjacent = true\n')
+    assert load_clock(write(tmp_path, HEAD + BLK + "exclude_adjacent = true\n")).block[0].exclude_adjacent
+    assert not load_clock(write(tmp_path, VALID)).block[0].exclude_adjacent
+
+
 def test_fall_back_ambiguous_uses_first_occurrence():
     c = clock({"name": "a", "start": "01:30"})
     start = us(datetime(2027, 11, 7, 0, 0, tzinfo=UTC))

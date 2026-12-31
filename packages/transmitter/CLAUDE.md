@@ -50,6 +50,16 @@ with a non-null `awaiting_fix` is not airable. Plan and render run under the pla
 rows tolerate scheduler fields (`4fa87a7`/`af46d72`, the oldest safe rollback once the scheduler
 has run).
 
+**Rotation rules** (`rules.py`; spec `docs/superpowers/specs/2026-12-31-rotation-rules-design.md`), hardest first:
+`adjacency`, `gap`, `artist_window`, `era`, `profile_repeat`. `artist_window` and `era` look back 18 h of elapsed
+time, never by date. `profile_repeat` applies to open blocks only and counts the shows already placed.
+`_blocksearch.py` holds a second, inlined copy of the rules for pairs, and everything as wide as the rule list takes
+its width from `rules.RULES`: change both, and extend
+`test_every_offered_option_counts_and_scores_as_rules_does`, which ties them together. `[[block]] exclude_adjacent`
+(open blocks only) filters the pool by `Occurrence.adjacent_profiles`, which `clock.occurrences` works out per
+occurrence; never key it by block name (one block has different neighbors by weekday). A build from before these
+rules rejects the key: remove it from `clock.toml` before rolling back.
+
 ## Commands
 
 - Read-only scheduler views (no lock, never write; `schedule` uses `load_epoch`, so with no
