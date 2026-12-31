@@ -8,7 +8,7 @@ per clock. `check` counts real airings with the same counter.
     python compare_rotation.py project --root /Volumes/lma-radio/delivered --library delivered \\
         --workspace COPY --clock COPY/clock.toml --profiles emcee-status.json --out a.json
     python compare_rotation.py check --aired aired.jsonl --since 2026-12-01 --clock clock.toml \\
-        --profiles emcee-status.json --root ... --scan-cache ...
+        --profiles emcee-status.json --root ... --cache-dir ...
 
 Figures come from the chosen shows alone, never from recorded bends: a bend is recorded
 only when an option that kept the rule was on offer. It runs on code from before and after

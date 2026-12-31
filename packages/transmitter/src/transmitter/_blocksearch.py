@@ -590,7 +590,7 @@ def _fill_cause(ctx: _Ctx, own_all: list[Piece], max_shows: int, block_start: in
 
 def _sequence_violations(occ: Occurrence, rec: Recency, clock: ClockConfig, epoch_us: int,
                          seq: Sequence[Piece], prev_artist: str | None, start_frame: int,
-                         boundary_frames: int, exempt: frozenset[str] = frozenset()) -> tuple[int, int, int, int]:
+                         boundary_frames: int, exempt: frozenset[str] = frozenset()) -> tuple[int, ...]:
     """The search's own rule counts for `seq` laid out from `start_frame`
     (tests hold them equal to `rules.violations`, `exempt` likewise)."""
     ctx = _Ctx(occ, occ, rec, clock, epoch_us, 0, boundary_frames, boundary_frames)

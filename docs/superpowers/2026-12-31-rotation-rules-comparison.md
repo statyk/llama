@@ -19,7 +19,11 @@ history, epoch and clock, seed 0. Spec: `specs/2026-12-31-rotation-rules-design.
 | Repeats of aired shows | 257 | 256 | 119 | 113 |
 | One live planning step, median | 0.04 s | 0.04 s | 0.10 s | 0.11 s |
 
-No repeat came back in under 45 days in any run.
+No repeat came back in under 45 days in any run (worked out from the saved results, not printed by the script).
+
+Planning times above are with concert breaks off. The final review also timed single steps, old against new: with
+concert breaks on, 0.058 s and 0.062 s; on the implicit all-day clock, used only when no clock file loads, 0.79 s
+and 1.21 s, or 1.48 s and 2.34 s with concert breaks (all on the Mac; hugo may be slower).
 
 Never-aired shows left after the eight weeks:
 
@@ -51,7 +55,8 @@ spec's 14 included one planned for 12-31.
 
 ## Found on the way: why shows repeat while new ones wait
 
-Not caused or changed by these rules. In "All B", 113 of 682 shows are repeats although every profile has
+Not caused or changed by these rules. The figures in this section are one-off analyses of the saved results and an
+in-memory change to `rules.AIRED_CEILING`, with no command in the repo. In "All B", 113 of 682 shows are repeats although every profile has
 never-aired shows left.
 
 - 68 are on-this-day picks: the weight (+3.0) applies to a show already aired too.
