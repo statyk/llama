@@ -120,7 +120,9 @@ def test_single_artist_pool_prefers_a_fresh_pair_over_a_recent_single(prev, prof
     own, rec = _mono_pool()
     plan = fill(make_occ(profiles=profiles), nxt(240), own, own, rec=rec, prev_artist=prev)
     assert sorted(slugs(plan)) == ["p1", "p2"] and plan.tier == 0
-    assert plan.bends == ()
+    # as a variety block the pair also repeats a profile, which the single avoided: the softest
+    # rule gives way, never the gap
+    assert plan.bends == (() if profiles else ("profile_repeat",))
 
 
 def test_multi_artist_pool_still_counts_adjacency_before_the_gap():
@@ -432,7 +434,7 @@ def test_value_is_the_score_surplus_minus_the_distance_term():
     # an open block whose placed show lands 30 min early in a +-60 min window (distance term 0.25):
     # a never-aired show landing on the nominal time (surplus 0) is worth adding; one aired 30 days
     # ago (score 0.9 * 30/45 = 0.6, surplus -0.4) is not, so the block stops where it is
-    placed = (sp("p", 120, "P"),)
+    placed = (sp("p", 120, "P", profile="placed"),)
     start = fr(120) + GAP
     n = nxt(150, 60, 60)
     fresh = sp("fresh", 30 - 4 / 60, "F")           # lands within a frame or two of the nominal time
@@ -653,21 +655,65 @@ def test_fill_block_is_fast_on_a_3000_piece_pool():
     assert time.perf_counter() - t0 < 2.0
 
 
+# --- one show per profile in a variety block --------------------------------
+
+def _jam_heavy():
+    """Two never-aired jam shows and a rested funk show, any two of which fill 4 h."""
+    j1, j2 = sp("j1", 120, profile="jam"), sp("j2", 119, profile="jam")
+    funk = sp("f", 118, profile="funk")
+    return j1, j2, funk, Recency().with_piece(funk, E - 100 * DAY)
+
+
+def test_variety_block_takes_a_rested_show_over_a_second_from_one_profile():
+    j1, j2, funk, rec = _jam_heavy()
+    plan = fill(make_occ(profiles=()), nxt(240), [j1, j2, funk], [j1, j2, funk], rec=rec)
+    assert {p.profile for p in plan.shows} == {"jam", "funk"} and plan.bends == ()
+
+
+def test_profile_repeat_counts_the_shows_already_placed():
+    j1, j2, funk, rec = _jam_heavy()
+    plan = fill(make_occ(profiles=()), nxt(240), [j1, j2, funk], [j1, j2, funk], placed=[j1],
+                start_frame=fr(120) + GAP, rec=rec.with_piece(j1, E))
+    assert slugs(plan) == ["f"]
+
+
+def test_profile_repeat_never_brings_a_show_back_early():
+    j1, j2, funk, _ = _jam_heavy()
+    rec = Recency().with_piece(funk, E - 20 * DAY)               # inside the 45-day gap
+    plan = fill(make_occ(profiles=()), nxt(240), [j1, j2, funk], [j1, j2, funk], rec=rec)
+    assert sorted(slugs(plan)) == ["j1", "j2"] and "profile_repeat" in plan.bends
+
+
+def test_an_unavoidable_profile_repeat_still_plans():
+    pool = [sp(f"j{i}", 118 + i, profile="jam") for i in range(4)]
+    plan = fill(make_occ(profiles=()), nxt(360), pool, pool)
+    assert len(plan.shows) == 3 and plan.bends == ()             # no option kept the rule
+
+
+def test_profile_repeat_is_not_applied_to_profile_or_degraded_blocks():
+    j1, j2, funk, rec = _jam_heavy()
+    own = fill(make_occ(profiles=("jam",)), nxt(240), [j1, j2], [j1, j2, funk], rec=rec)
+    gone = fill(make_occ(profiles=("gone",)), nxt(240), [], [j1, j2, funk], rec=rec)
+    assert sorted(slugs(own)) == sorted(slugs(gone)) == ["j1", "j2"]
+    assert gone.degraded and own.bends == gone.bends == ()
+
+
 # --- the search's own rule and score arithmetic agrees with rules.py --------
 
-def _offers_of(monkeypatch, occ, n, own, open_pool, *, rec, prev_artist, start_frame=0, clock=CLOCK):
+def _offers_of(monkeypatch, occ, n, own, open_pool, *, rec, prev_artist, start_frame=0, clock=CLOCK, placed=()):
     """Every option the first run of fill_block offers to a tier, as
     (shows, viol, terms, landing, fill_from)."""
     seen = []
     orig = scheduler._Tier.offer
 
     def spy(self, ctx, pre, viol, seq_shows, extra, terms, landing, fill_from):
-        if ctx.rec is rec:                                      # the first run: no show placed yet
+        if ctx.rec is rec:                                      # the first run: nothing added yet
             seen.append((seq_shows + extra, viol, terms, landing, fill_from))
         return orig(self, ctx, pre, viol, seq_shows, extra, terms, landing, fill_from)
 
     monkeypatch.setattr(scheduler._Tier, "offer", spy)
-    fill(occ, n, own, open_pool, rec=rec, prev_artist=prev_artist, start_frame=start_frame, clock=clock)
+    fill(occ, n, own, open_pool, rec=rec, prev_artist=prev_artist, start_frame=start_frame, clock=clock,
+         placed=placed)
     monkeypatch.undo()
     return seen
 
@@ -695,32 +741,45 @@ def test_every_offered_option_counts_and_scores_as_rules_does(monkeypatch):
         (make_occ(profiles=("jam",), prefer=prefs), nxt(240), long_jam, pieces),               # tier 1 fill
         (make_occ(profiles=("jam",), prefer=prefs), nxt(100), long_jam, pieces),               # tier 2
     ]
+    # a variety block whose first show, a jam one, is already placed
+    first = next(p for p in jam if fr(100) <= p.frames <= fr(130))
+    first_rec, first_end = rec.with_piece(first, E), first.frames + GAP
+    cases = [(*c, (), rec, 0) for c in cases]
+    cases.append((make_occ(profiles=(), prefer=prefs), nxt(7 * 60, 30, 30), pieces, pieces, (first,), first_rec,
+                  first_end))
     kinds = set()
-    for occ, n, own, open_pool in cases:
+    for occ, n, own, open_pool, placed, rec, start in cases:
+        prev = placed[-1].artist if placed else "Grateful Dead"
+        have = frozenset(p.profile for p in placed)
         # the single-artist exemption, restated: an own pool with exactly one known artist
         # exempts its own shows (never fill) from adjacency and artist_window
         own_artists = {p.artist for p in own if p.artist}
         exempt = frozenset(p.slug for p in own) if len(own_artists) == 1 else frozenset()
-        offers = _offers_of(monkeypatch, occ, n, own, open_pool, rec=rec, prev_artist="Grateful Dead")
+        offers = _offers_of(monkeypatch, occ, n, own, open_pool, rec=rec, prev_artist=prev, placed=placed,
+                            start_frame=start)
         assert offers
         for shows, viol, terms, landing, fill_from in offers:
             if not shows:
                 continue
             pcs = [c.piece for c in shows]
-            starts, f = [], 0
+            starts, f = [], start
             for p in pcs:
                 starts.append(at(f))
                 f += p.frames + GAP
             assert landing == f - GAP + GAP
-            assert viol == rules.violations(pcs, "Grateful Dead", occ, rec, CLOCK, starts, exempt=exempt), \
+            assert viol == rules.violations(pcs, prev, occ, rec, CLOCK, starts, exempt=exempt,
+                                            placed_profiles=have), \
                 [p.slug for p in pcs]
-            if viol != rules.violations(pcs, "Grateful Dead", occ, rec, CLOCK, starts):
+            if viol[4] and len(pcs) == 2 and placed:
+                kinds.add("placed profile repeat")
+            if viol != rules.violations(pcs, prev, occ, rec, CLOCK, starts, placed_profiles=have):
                 kinds.add("exempt fill" if fill_from is not None else "exempt")
             assert terms == tuple(rules.score(p, occ, rec, CLOCK, s) - 1.0 for p, s in zip(pcs, starts))
             kinds.add("fill" if fill_from is not None else f"own{min(len(pcs), 3)}")
             if len(pcs) >= 2 and pcs[-1].month_day == local_date(starts[-1]).strftime("%m-%d"):
                 kinds.add("otd partner")
-    assert {"own1", "own2", "own3", "fill", "otd partner", "exempt", "exempt fill"} <= kinds
+    assert {"own1", "own2", "own3", "fill", "otd partner", "exempt", "exempt fill",
+            "placed profile repeat"} <= kinds
 
 
 def test_candidate_view_matches_the_piece():

@@ -43,6 +43,7 @@ step, ends up playing."""
 import bisect
 import heapq
 import math
+import operator
 from collections.abc import Sequence
 from typing import NamedTuple
 from zoneinfo import ZoneInfo
@@ -60,13 +61,18 @@ FILL_PREFIXES = 5
 MAX_FILL = 3
 _SLICE_SORT_MAX = 4 * PAIR_PARTNERS
 _US_PER_FRAME_NUM = FRAME_SAMPLES * 1_000_000      # frame_to_us(f) == f * this // SAMPLE_RATE
-_CLEAN = (0, 0, 0, 0)
+_CLEAN = (0,) * len(rules.RULES)
+
+
+def _plus(a: tuple[int, ...], b: tuple[int, ...]) -> tuple[int, ...]:
+    """Two sets of rule counts, added rule by rule."""
+    return tuple(map(operator.add, a, b))
 
 
 class _C:
     """A candidate show with everything the search reads, computed once per call."""
     __slots__ = ("piece", "slug", "frames", "artist", "year", "md", "pkg", "pref", "last", "tie", "i",
-                 "exempt")
+                 "exempt", "profile")
 
     def __init__(self, piece: Piece, ranges, rec: Recency, seed: int, exempt: bool = False):
         self.piece = piece
@@ -76,6 +82,7 @@ class _C:
         self.year = piece.year
         self.md = piece.month_day
         self.pkg = piece.package
+        self.profile = piece.profile
         self.pref = rules.year_weight(self.year, ranges)
         self.last = rec.last_aired_us(self.pkg) if self.pkg is not None else None
         self.tie = rules.tie_rank(seed, self.slug)
@@ -86,10 +93,11 @@ class _C:
 class _Seq:
     """A sequence of added shows: where the next show would start, the rule
     counts so far, each show's surplus term (score - 1.0) and the added
-    shows' uses, (start_us, artist, year), where the artist is known."""
-    __slots__ = ("shows", "next", "viol", "terms", "prev", "pkgs", "uses")
+    shows' uses, (start_us, artist, year), where the artist is known, and the
+    profiles in the block so far, the placed shows' included."""
+    __slots__ = ("shows", "next", "viol", "terms", "prev", "pkgs", "uses", "profiles")
 
-    def __init__(self, shows, nxt, viol, terms, prev, pkgs, uses):
+    def __init__(self, shows, nxt, viol, terms, prev, pkgs, uses, profiles):
         self.shows = shows
         self.next = nxt
         self.viol = viol
@@ -97,6 +105,7 @@ class _Seq:
         self.prev = prev
         self.pkgs = pkgs
         self.uses = uses
+        self.profiles = profiles
 
     def recent(self, us: int) -> list[tuple[str, int | None]]:
         """(artist, year) of the added shows inside the artist window of `us`."""
@@ -116,19 +125,14 @@ class _Tier:
 
     def __init__(self):
         self.pre = self.viol = self.value = self.tie = self.best = None
-        self.kept = [False, False, False, False]
+        self.kept = [False] * len(rules.RULES)
 
     def offer(self, ctx: "_Ctx", pre: tuple, viol: tuple, seq_shows: tuple, extra: tuple,
               terms: tuple, landing: int, fill_from: int | None) -> None:
         k = self.kept
-        if not viol[0]:
-            k[0] = True
-        if not viol[1]:
-            k[1] = True
-        if not viol[2]:
-            k[2] = True
-        if not viol[3]:
-            k[3] = True
+        for i, n in enumerate(viol):
+            if not n:
+                k[i] = True
         shows = tie = None
         if self.best is not None:
             head, best_head = (pre, viol), (self.pre, self.viol)
@@ -170,6 +174,7 @@ class _Ctx:
         self.boundary = boundary
         self.final = final
         self.nominal = next_occ.nominal_us
+        self.one_per_profile = occ.is_open       # profile_repeat: variety blocks only
         self.denom = max(next_occ.nominal_us - next_occ.lo_us, next_occ.hi_us - next_occ.nominal_us, 1)
         # the window in frames: LO is the first frame at or after lo, HI the last at or before hi
         self.LO = -((-(next_occ.lo_us - epoch_us) * SAMPLE_RATE) // _US_PER_FRAME_NUM)
@@ -197,7 +202,7 @@ class _Ctx:
             s += self.otd
         return s
 
-    def viol(self, c: _C, us: int, seq: _Seq) -> tuple[int, int, int, int]:
+    def viol(self, c: _C, us: int, seq: _Seq) -> tuple[int, ...]:
         a = c.artist
         free = c.exempt
         adj = 1 if a and a == seq.prev and not free else 0
@@ -211,20 +216,21 @@ class _Ctx:
                 window = 1
             if c.year is not None and ((a, c.year) in ray or (a, c.year) in here):
                 era = 1
-        return adj, gap, window, era
+        repeat = 1 if self.one_per_profile and c.profile is not None and c.profile in seq.profiles else 0
+        return adj, gap, window, era, repeat
 
-    def base(self, start_frame: int, prev: str | None) -> _Seq:
-        return _Seq((), start_frame, _CLEAN, (), prev, frozenset(), ())
+    def base(self, start_frame: int, prev: str | None, profiles: frozenset[str] = frozenset()) -> _Seq:
+        """The empty sequence; `profiles` are those of the shows already placed in the block."""
+        return _Seq((), start_frame, _CLEAN, (), prev, frozenset(), (), profiles)
 
     def extend(self, seq: _Seq, c: _C) -> _Seq:
         us, md = self.slot(seq.next)
         v = self.viol(c, us, seq)
         uses = seq.uses + ((us, c.artist, c.year),) if c.artist else seq.uses
-        pv = seq.viol
-        return _Seq(seq.shows + (c,), seq.next + c.frames + self.boundary,
-                    (pv[0] + v[0], pv[1] + v[1], pv[2] + v[2], pv[3] + v[3]),
+        return _Seq(seq.shows + (c,), seq.next + c.frames + self.boundary, _plus(seq.viol, v),
                     seq.terms + (self.score(c, us, md) - 1.0,), c.artist,
-                    seq.pkgs | {c.pkg} if c.pkg is not None else seq.pkgs, uses)
+                    seq.pkgs | {c.pkg} if c.pkg is not None else seq.pkgs, uses,
+                    seq.profiles | {c.profile} if c.profile is not None else seq.profiles)
 
     def landing(self, seq: _Seq) -> int:
         return seq.next - self.boundary + self.final
@@ -310,8 +316,7 @@ class _Search:
             if c.slug in taken:
                 continue
             v = ctx.viol(c, us, seq)
-            offer(seq.shows, (c,), (pv[0] + v[0], pv[1] + v[1], pv[2] + v[2], pv[3] + v[3]),
-                  seq.terms + (ctx.score(c, us, md) - 1.0,), seq.next + c.frames + ctx.final)
+            offer(seq.shows, (c,), _plus(pv, v), seq.terms + (ctx.score(c, us, md) - 1.0,), seq.next + c.frames + ctx.final)
 
     def _feasible_first(self, seq: _Seq, c: _C) -> bool:
         ctx, frames = self.ctx, self.pool.frames
@@ -365,7 +370,8 @@ class _Search:
             ra2 = ra2.union(b for b, _ in here)
             ray2 = ray2.union(here)
             base_shows = seq.shows + (f,)
-            b0, b1, b2, b3 = pv[0] + v1[0], pv[1] + v1[1], pv[2] + v1[2], pv[3] + v1[3]
+            v1 = _plus(pv, v1)
+            profiles2 = seq.profiles | {f.profile} if ctx.one_per_profile else frozenset()
             for g in partners:
                 a = g.artist
                 free = g.exempt
@@ -381,7 +387,8 @@ class _Search:
                 s = rules.recency_term(g.last, us2, ctx.gap) + g.pref
                 if g.md is not None and g.md == md2:
                     s += ctx.otd
-                offer(base_shows, (g,), (b0 + adj, b1 + gp, b2 + recent, b3 + era), t1 + (s - 1.0,),
+                repeat = 1 if g.profile is not None and g.profile in profiles2 else 0
+                offer(base_shows, (g,), _plus(v1, (adj, gp, recent, era, repeat)), t1 + (s - 1.0,),
                       n2 + g.frames + ctx.final)
 
     def _top_in_range(self, i0, i1, order, rank, taken, f) -> list[_C]:
@@ -506,7 +513,8 @@ def _choose(ctx: _Ctx, occ: Occurrence, own: _Pool, own_all: list[Piece], fill: 
     kmax = None if max_shows is None else max(0, max_shows - len(placed))
     if after_fill:
         kmax = 0                      # fill goes at the end of the block: no own show after it
-    base = ctx.base(start_frame, placed[-1].artist if placed else prev_artist)
+    base = ctx.base(start_frame, placed[-1].artist if placed else prev_artist,
+                    frozenset(p.profile for p in placed if p.profile is not None))
     search = _Search(ctx, own, _excluded(own_all, placed_slugs, used))
 
     t0 = _Tier()

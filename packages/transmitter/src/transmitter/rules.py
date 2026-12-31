@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     from transmitter.history import Recency
     from transmitter.pieces import Piece
 
-RULES = ("adjacency", "gap", "artist_window", "era")
+RULES = ("adjacency", "gap", "artist_window", "era", "profile_repeat")
 
 DAY_US = 86_400_000_000
 # artist_window and era look back this far, start to start, in elapsed time (never by date)
@@ -122,7 +122,8 @@ class RecentShows:
 
 def violations(seq: Sequence["Piece"], prev_artist: str | None, occ: "Occurrence", rec: "Recency",
                clock: "ClockConfig", starts_us: Sequence[int], *,
-               exempt: Set[str] = frozenset()) -> tuple[int, int, int, int]:
+               exempt: Set[str] = frozenset(),
+               placed_profiles: Set[str] = frozenset()) -> tuple[int, ...]:
     """Per-rule counts (`RULES` order) for shows `seq` placed at `starts_us`.
 
     adjacency: same artist as the show before (the first against `prev_artist`);
@@ -130,7 +131,10 @@ def violations(seq: Sequence["Piece"], prev_artist: str | None, occ: "Occurrence
     artist_window: the artist started a show less than `ARTIST_WINDOW_HOURS`
     before (history or earlier here); exactly that long before is fine;
     era: the same with the same show year. Era implies artist_window, by
-    definition, except on an exempt show.
+    definition, except on an exempt show;
+    profile_repeat: in a variety (open) block only, a show whose profile is
+    already in the block, earlier here or in `placed_profiles` (the profiles of
+    the shows placed before `seq`). An unknown profile never counts.
 
     `exempt` (slugs): shows drawn from a single-artist pool, for which
     adjacency and artist_window are not counted (spec "What counts as a bend":
@@ -139,7 +143,8 @@ def violations(seq: Sequence["Piece"], prev_artist: str | None, occ: "Occurrence
     not exempt; gap and era apply to them as to any show."""
     gap_days = clock.rotation.concert_gap_days
     recent = RecentShows(rec)
-    adj = gap = window = era = 0
+    adj = gap = window = era = repeat = 0
+    profiles = set(placed_profiles)
     prev = prev_artist
     seen: set[str] = set()
     placed: list[tuple[int, str, int | None]] = []          # (start, artist, year) earlier in `seq`
@@ -160,5 +165,8 @@ def violations(seq: Sequence["Piece"], prev_artist: str | None, occ: "Occurrence
             placed.append((s, artist, year))
         if pkg is not None:
             seen.add(pkg)
+        if occ.is_open and p.profile is not None:
+            repeat += p.profile in profiles
+            profiles.add(p.profile)
         prev = artist
-    return adj, gap, window, era
+    return adj, gap, window, era, repeat
