@@ -1,95 +1,24 @@
-# llama + emcee → radio station: show-package handoff brief
+# The show package
 
-*Originally prepared 2026-07-16 to open a coordination conversation between
-`llama` (then a single show-sourcing-and-voicing pipeline) and the
-downstream radio-station app (custom Claude-written scheduler layered on
-RadioDJ). Since then the project split into two independent tools:
-`llama` sources, vets, and packages a show (ending at `llama deliver`),
-and a second CLI, `emcee`, runs station-side afterward to write the DJ
-script, synthesize speech, and assemble `broadcast.m3u` directly into the
-delivered package. From the station's point of view the handoff is now
-llama → emcee → station: the package this document describes only reaches
-its final, voiced shape after emcee has processed it. Questions for the
-station team are at the end.*
+The package is a folder on disk, and the only contract between the tools that handle
+it. `llama` writes it, `emcee` voices it in place, and anything that airs it reads it:
+transmitter here, or a playout system of your own. This file describes what is in the
+folder and what a consumer may rely on.
 
-## What llama does
+- **llama** finds concerts on archive.org's Live Music Archive, scores and researches
+  them, and delivers audio and text only, no speech. Anything suspicious (unresolved
+  titles, duration mismatches, a briefing that contradicts the setlist, ungrounded
+  research) holds the show until a human clears it, so a delivered package has passed
+  every check llama can make. Titles are never guessed. See [llama.md](llama.md).
+- **emcee** runs afterwards, against the folder llama delivers into. It writes a DJ
+  script from the briefing, checks it against the manifest, speaks it, and adds the
+  result to the package. Everything else in the package is llama's and stays untouched.
+  See [emcee.md](emcee.md).
 
-`llama` is a Python CLI that turns archive.org's Live Music Archive (LMA)
-into vetted, briefed concert packages — audio and text only, no speech. For
-each request ("well-regarded Grateful Dead shows 1969–1977", a standing
-"jazz" profile, etc.) it:
+llama will not process or deliver the same performance twice. How often a package airs
+is the station's decision.
 
-1. **Searches wide** — every matching recording via the uncapped scrape API.
-2. **Winnows hard** — the LMA is a completist archive, so mere presence
-   means nothing. An LLM scores listener reviews with attendance bias
-   discounted (merit-based praise from people who *weren't* there counts
-   most), a quality floor drops weak scores, and no single artist or year
-   may monopolize a batch.
-3. **Selects the best recording** of the chosen performance (soundboard vs
-   audience lineage, taper reputation, completeness, revision recency).
-4. **Recovers set structure** — canonical setlist from every sibling
-   recording's description plus setlist.fm, aligned onto the chosen
-   recording's tracks. Track titles come from a resolution cascade
-   (tags recovered from a different-format copy of the same item → embedded
-   tags → parsed setlist → sibling recordings); each track records which rung
-   supplied it, and titles are never guessed.
-5. **Researches the specific performance** on the open web, then runs a
-   deterministic **grounding check** (does the research assert songs or
-   dates that don't belong to this show?), and writes a neutral, vetted
-   **briefing** for whoever writes on-air copy — llama's only text
-   deliverable; it never writes a DJ script itself.
-6. **Packages**: downloads audio with md5 verification, filters junk files
-   (the LMA contains spam MP3s that would otherwise go to air), tags every
-   file, cross-checks real durations against metadata, and emits the
-   package described below.
-
-Anything suspicious at any stage (unresolved titles, duration mismatches,
-a briefing contradicting the setlist, ungrounded research) marks the show
-**needs-review** and holds it before delivery until a human clears it.
-What reaches the station has passed every gate llama can apply; emcee
-applies its own separate factual guard to whatever DJ script it writes
-afterward (see below) — llama has no visibility into that step.
-
-**Dedup:** llama keeps a ledger keyed by performance identity
-(artist + date + venue, not archive.org item id) and will not process or
-deliver the same performance twice. Replay/rotation policy is entirely the
-station's concern — llama assumes a delivered package may be aired many
-times.
-
-## What emcee does
-
-`emcee` (dist name `llama-emcee`) is a second, independent CLI that runs
-**after** `llama deliver`, against the same watched folder llama delivers
-into (configured as `[station] root` in emcee's own config — a separate
-file from llama's). It never reads llama's own workspace or ledger, only
-the delivered package directories.
-
-`emcee run` scans that folder for every package that isn't yet
-broadcast-ready and, for each one: writes a DJ script from the briefing
-(its own LLM task, with its own factual guard against that package's
-manifest — persona-styled if the show has an assigned **presenter**, a
-reusable on-air host with its own TTS voice, or neutral otherwise),
-synthesizes it to speech (hosted Mistral Voxtral by default, ElevenLabs an
-opt-in alternative — optionally with a low instrumental bed mixed under
-the voice), and assembles `broadcast.m3u`. It writes `dj-notes.md`,
-`dj-audio/`, and `broadcast.m3u` **directly into the package directory
-llama delivered**, and rewrites the manifest's `dj_notes`/`dj_audio` blocks
-in place — everything else in the package is llama-owned and untouched.
-Which presenter (if any) voices which show is decided by matching the
-llama **profile name** stamped in the manifest (`source.profile`, see
-below) against emcee's own `[assign]` config — unless an emcee move
-(`emcee move`) or an `[assign.artists]` rule changes the profile the show
-is voiced as (recorded in the manifest as `dj_audio.profile`). llama and
-emcee never talk to each other directly; the manifest is the entire
-contract.
-
-`emcee run` assumes a **single writer**: run it from one place at a time
-against a given station root (it takes no lock). Running two overlapping
-`emcee run`s won't corrupt anything — every file write in both tools is
-unique-temp-plus-atomic-rename — but it will find and voice the same
-pending package twice, doubling LLM/TTS spend for no benefit.
-
-## Delivery + voicing mechanics (current)
+## How a package arrives
 
 Two separate tools write into the watched folder, in sequence:
 
@@ -114,9 +43,9 @@ Two separate tools write into the watched folder, in sequence:
    └── briefing.json          # same content, structured
    ```
 
-   The copy is a plain recursive copy — **not atomic**, and there is no
-   completion sentinel today. If the station ingests on a filesystem
-   watcher, tell us; see question 1.
+   The copy is **not atomic**, and there is no completion marker. A consumer that
+   watches the folder should wait until a manifest has been quiet for a while
+   (transmitter waits `quiet_minutes`, 10 by default).
 
 2. Separately (typically on its own schedule, e.g. a cron entry a few
    minutes behind llama's), `emcee run` scans the **same folder** — its
@@ -136,12 +65,10 @@ Two separate tools write into the watched folder, in sequence:
        └── 99-outro.mp3       (recaps the encore when there is one)
    ```
 
-   emcee's own writes are atomic (unique-temp-file-plus-rename), but there
-   is still no cross-tool completion sentinel marking a package as *fully*
-   (llama- and emcee-) done — `manifest.json`'s `dj_notes`/`dj_audio` both
-   being non-null is the closest thing today. emcee assumes a single writer
-   against a given station root at a time (no lock is taken); if this
-   matters for your ingestion timing, see question 1.
+   emcee writes each file to a temporary name and renames it. A package is fully done
+   when the manifest's `dj_notes` and `dj_audio` are both non-null. emcee holds
+   [the station lock](emcee.md#the-station-lock) while it works on a package; run one
+   `emcee run` at a time.
 
 ## Package format — `manifest.json`, schema_version 3
 
@@ -203,12 +130,16 @@ supporting material. Field-by-field:
   "reviews": "reviews.md",
   "research_vetted": true,                 // grounding check passed with zero flags
   "total_duration_sec": 10231.7,
-  "set_durations_sec": { "1": 4110.2, "2": 5390.1, "encore": 731.4 }
-}
+  "set_durations_sec": { "1": 4110.2, "2": 5390.1, "encore": 731.4 },
+  "dropped_tracks": null                   // optional: junk-titled files kept out of
+}                                          // the package; absent, null and [] all mean none
 ```
 
 ### The other files
 
+- **`awaiting_fix`** — an optional top-level manifest block, `{"reason", "marked_at"}`,
+  put on a delivered package that was found to need re-processing. Any non-null value
+  means **do not voice it and do not air it**. Delivering the fixed show clears it.
 - **`audio/`** — `NN - Title.mp3` (or `.flac`; format is per-run config,
   mp3 default). Every file is md5-verified against archive.org, then tagged:
   ID3v2.3 for mp3 (`TIT2` title, `TPE1` artist, `TALB` album =
@@ -262,8 +193,7 @@ supporting material. Field-by-field:
   ```
 
 - **`dj-audio/`** — **written by emcee, not llama.** Spoken-word MP3 clips
-  of the DJ script (Voxtral by default, ElevenLabs an opt-in alternative
-  backend), present once the show has been voiced by `emcee run`/`emcee
+  of the DJ script (hosted or local TTS; see [emcee.md](emcee.md)), present once the show has been voiced by `emcee run`/`emcee
   voice`. When the show's profile is assigned a **presenter** (a reusable
   host: voice + authored character, `presenters/<id>.toml`, managed by
   `emcee presenter add/list/show/remove`), `dj-notes`/`dj-audio` speak in
@@ -276,19 +206,22 @@ supporting material. Field-by-field:
     "set_intros": { "1": "dj-audio/set1-intro.mp3",
                     "2": "dj-audio/set2-intro.mp3" },
     "outro": "dj-audio/99-outro.mp3",
-    "presenter": "phil",             // presenter id; null = the house narrator
+    "presenter": "casey",            // presenter id; null = the house narrator
     "profile": "dead",               // the profile emcee voiced it as -- usually
                                      // source.profile, but an operator move or an
                                      // artist rule can change it
     "profile_source": "llama",       // "llama" | "artist" | "move"
     "tts": { "backend": "voxtral",   // how the clips were synthesized
              "model": "voxtral-mini-tts-2603",
-             "voice": "clone:3f2a9c1d0b7e4a65" }  // preset name, or a clone hash
+             "voice": "clone:3f2a9c1d0b7e4a65" }, // preset name, or a clone hash
+    "voiced_on": "2026-12-01",       // local date the newest clip was rendered, or null
+    "voiced_before": null,           // a date the voicing is known to predate, or null
+    "title": "The Primal Dead Hour"  // the profile's on-air title, or null
   }
   ```
 
-  Packages voiced before 2026-10-16 lack `profile`, `profile_source` and `tts`
-  (and the oldest lack `presenter`); treat a missing key as unknown. `profile`
+  Packages voiced by older versions lack some of these keys; treat a missing key as
+  unknown. `profile`
   is informational for consumers: what airs is `broadcast.m3u`.
 
   When a station default bed (or the host's own bed override) is
@@ -351,40 +284,5 @@ supporting material. Field-by-field:
   the only talk after it. A `set_breaks` entry is a physical marker
   (`after_track`) only; it carries no audio, because the between-set talk
   lives in the next set's lead-in.
-
-## Questions for the station team
-
-1. **Ingestion handshake** — is a watched folder right, and do you need
-   atomicity (temp-dir + rename) or a completion sentinel
-   (e.g. `manifest.json` written last, or a `.done` file)? This now matters
-   twice: once for llama's delivery (unvoiced+briefed) and again for
-   emcee's in-place voicing pass — if the station ingests eagerly, it may
-   see a package before it's voiced.
-2. **RadioDJ import** — what does your scheduler actually consume? Is m3u
-   useful, or should we emit a RadioDJ-native playlist/cart format, cue
-   sheets, or a direct DB import file? Should set breaks/segues be encoded
-   in the playlist rather than only the manifest?
-3. **Audio spec** — preferred codec/bitrate/sample rate? Should we
-   transcode (source material is mixed mp3/flac/shn) and/or
-   loudness-normalize (e.g. EBU R128 / ReplayGain tags) before delivery?
-   Live tapes vary wildly in level.
-4. **Tagging** — do you key anything off ID3? We can adjust the tag scheme
-   (grouping, catalog ids, custom TXXX frames) if RadioDJ's library
-   ingestion needs it.
-5. **Metadata gaps** — anything missing from the manifest for scheduling?
-   Candidates: per-track intro/outro talk-over points, explicit
-   total-with-breaks runtime, genre/era tags, suggested airdate,
-   content advisories.
-6. **Feedback channel** — if a package fails your ingestion or QA, how do
-   you tell llama? A reject file dropped back in the folder, an HTTP
-   callback, or manual? (llama's ledger marks the show `delivered`; a
-   reject status could reopen it.)
-7. **Schema evolution** — `schema_version` is bumped on breaking changes.
-   v3 (the required `briefing` block) is the worked example: no migration,
-   no back-compat window, old packages regenerate via `llama redo`. Do you
-   want additive changes flagged too (minor version), and should we pin a
-   version negotiation somewhere?
-
-Format changes are cheap on our side — the packaging stage is one module
-and everything is covered by offline tests. Happy to adapt to whatever
-makes RadioDJ ingestion boring and reliable.
+- **`schema_version` is bumped on breaking changes**, with no migration: packages from
+  before a bump are regenerated with `llama redo` and delivered again.
