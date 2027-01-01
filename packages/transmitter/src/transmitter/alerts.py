@@ -1,4 +1,4 @@
-"""Hugo-side alerts (spec "Alerts and operations"). Every alert is logged at
+"""Host-side alerts (spec "Alerts and operations"). Every alert is logged at
 ERROR (journald under systemd). Once `configure()` has installed a
 Dispatcher -- `transmitter run` does it at start -- each alert is also sent by
 email (SMTP with STARTTLS) and ntfy, deduped per code in

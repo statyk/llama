@@ -2,7 +2,7 @@
  * invocation are deduped per key in state/alerts.json and sent by email (Email
  * Routing's send_email binding, to the ALERT_EMAIL_TO secret), the only
  * channel. Every invocation that sends anything also appends its messages, in
- * one write after the emails, to state/alert-relay.json, which hugo relays to
+ * one write after the emails, to state/alert-relay.json, which the playout host relays to
  * its ntfy (the Worker sends no ntfy: ntfy.sh limits a tierless account per IP,
  * and Workers share egress IPs). A message is delivered when its email was
  * accepted OR the relay write landed. Sent when a condition appears, repeated
@@ -41,7 +41,7 @@
  * re-check. Every other key (the spend and off-air latches, `once` keys, the
  * already-debounced ones) is sent at its first presence and stores no streak.
  *
- * Off-account text (email, and the relay, which leaves the account via hugo)
+ * Off-account text (email, and the relay, which leaves the account via playout-host)
  * never carries an account, zone, ruleset or rule ID: both pass title and
  * message through `redact`. The structured log lines keep the detail. */
 
@@ -397,8 +397,8 @@ async function createAlerts(bucket: BucketLike, state: AlertState): Promise<bool
   }
 }
 
-/** The relay to hugo (spec Part 2): every sending invocation appends its
- * messages to this object in one write; hugo reads it each minute and sends
+/** The relay to the playout host (spec Part 2): every sending invocation appends its
+ * messages to this object in one write; the playout host reads it each minute and sends
  * each message once to its own ntfy, keeping a (stream, seq) cursor. The
  * document's shape is a contract with transmitter (its relay reader). */
 export const RELAY_KEY = "state/alert-relay.json";

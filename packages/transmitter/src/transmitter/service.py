@@ -586,10 +586,10 @@ def status_lines(cfg: TransmitterConfig, t_us: int, cloud: Callable[[str], dict 
     lines += _scheduler_lines(cfg, ws, rows, epoch, t_us)
     state = alerts.load_state(ws.alerts_path)
     if state is None:
-        lines.append(f"alerts     hugo: unreadable ({ws.alerts_path})")
+        lines.append(f"alerts     host: unreadable ({ws.alerts_path})")
     else:
-        hugo = alerts.active_codes(state, t_us / 1e6, cfg.alerts.repeat_hours * 3600)
-        lines.append(f"alerts     hugo: {', '.join(hugo) if hugo else 'none'}")
+        host = alerts.active_codes(state, t_us / 1e6, cfg.alerts.repeat_hours * 3600)
+        lines.append(f"alerts     host: {', '.join(host) if host else 'none'}")
     return lines + _cloud_tail(cloud, cloud_error, t_us)
 
 

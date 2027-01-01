@@ -20,8 +20,7 @@ FORMAT_BY_AUDIO = {"mp3": ("VBR MP3",), "flac": ("Flac", "24bit Flac")}
 # Shorten is LOAD-BEARING, do not drop it. It looks inert in the tests because
 # the gd73_metadata.json fixture's .shn entries all have length=None and are
 # filtered as junk - that property is the FIXTURE's, not production's.
-# Measured against the 2,095 cached archive.org items in
-# /Users/shawn/projects/llama-setlist-analysis/iacache/, using llama's real
+# Measured against the 2,095 archive.org items in a local response cache, using llama's real
 # filter_files:
 #
 #   items with Shorten files                : 209

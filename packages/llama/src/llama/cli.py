@@ -2567,7 +2567,7 @@ def show(
 
 
 # Teaching content for `pipeline` (spec §5.3): static text only, maintained
-# here so it can't silently drift from `docs/workflow.md`. Stage/state names
+# here so it can't silently drift from `docs/llama.md`. Stage/state names
 # are sourced from the real constants (`workspace.SHOW_STAGE_ORDER`,
 # `cli_select.ShowState`) so the teaching output can't drift from reality.
 _PIPELINE_RUN_STAGES = ["interpret", "search", "winnow"]

@@ -11,7 +11,7 @@ station share, so
 - it refuses, rather than reformats, any manifest whose bytes are not
   exactly `encode(json.loads(bytes))`;
 - it keeps the original mtime, set on the closed temp BEFORE the rename
-  (hugo's transmitter treats a manifest younger than `quiet_minutes` as
+  (the playout host's transmitter treats a manifest younger than `quiet_minutes` as
   ineligible, and its NFS attribute cache can show a post-rename mtime for
   up to a minute), then re-checked after it;
 - every step leaves the manifest fully old or fully new, at most with a stray

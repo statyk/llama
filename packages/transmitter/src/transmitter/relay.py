@@ -1,6 +1,6 @@
-"""The antenna alert relay (spec Part 2, hugo side). antenna's Worker cannot
+"""The antenna alert relay (spec Part 2, host side). antenna's Worker cannot
 use ntfy (ntfy.sh limits a tierless account per IP and Workers share egress
-IPs), so it emails each alert and appends it to `state/alert-relay.json`; hugo,
+IPs), so it emails each alert and appends it to `state/alert-relay.json`; the playout host,
 whose own ntfy works, reads that document once a minute on the monitor thread
 (monitor.MonitorLoop) and pushes each new message to its ntfy channel only
 (email already went from the Worker).
@@ -20,7 +20,7 @@ unreadable or malformed: no cursor and one WARNING) and written best-effort
 after each pass that moves it (a failed write is a WARNING and never causes a
 re-send). No cursor, or a document whose stream differs from the cursor's,
 means seq 0 in the document's stream. A message above the cursor is sent when
-it is younger than `RELAY_MAX_AGE_S`: that bound is what stops hugo, back
+it is younger than `RELAY_MAX_AGE_S`: that bound is what stops the playout host, back
 after an outage (or starting with no cursor), from paging the operator with a
 backlog of stale alerts. The cursor advances past every message the pass
 handled: sent; refused by ntfy with a 4xx other than 429 (one WARNING with the

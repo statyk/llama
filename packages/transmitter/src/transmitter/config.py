@@ -26,7 +26,7 @@ class _StrictModel(BaseModel):
 
 
 class StationConfig(_StrictModel):
-    root: Path | None = None                       # NFS path on hugo; needs `.station-root`
+    root: Path | None = None                       # NFS path on the playout host; needs `.station-root`
     quiet_minutes: float = Field(default=10.0, ge=0)
 
 
@@ -60,7 +60,7 @@ class RenderConfig(_StrictModel):
 # segment can still be listed (6 + 3) * d = 92.16 s after it started; a CDN
 # copy of live.m3u8 can be up to its max-age (5 s) staler; and a player sits
 # behind the live edge and may stall or rebuffer before fetching what it was
-# handed -- allow 120 s for that and for clock skew between hugo and the
+# handed -- allow 120 s for that and for clock skew between the playout host and the
 # clock worker. 92.16 + 5 + 120 = 217.16 s, rounded up to whole minutes = 4.
 # With a lookahead L (amendment A4, amended 2026-10-12) the window ends at
 # cur + L, so a segment stays listed (window - L + grace) * d after it starts:
@@ -92,7 +92,7 @@ class PublishConfig(_StrictModel):
 
 
 class AlertsConfig(_StrictModel):
-    """hugo's alert channels (spec "Alerts and operations"). Secrets come from
+    """the playout host's alert channels (spec "Alerts and operations"). Secrets come from
     the service's env file: SMTP_USERNAME, SMTP_PASSWORD, NTFY_TOKEN."""
     email_to: str | None = None
     email_from: str | None = None                  # default: SMTP_USERNAME
@@ -104,7 +104,7 @@ class AlertsConfig(_StrictModel):
     # minus its own hold-back (the segment airing when it was written), older
     # than this, twice in a row. At least 3 d (spec); the default allows the measured cron lags.
     dead_clock_seconds: float = Field(default=120.0, ge=31)
-    # Dead guard: state/guard.json last evaluated longer ago than this. hugo
+    # Dead guard: state/guard.json last evaluated longer ago than this. The playout host
     # sees the evaluation time through a cache refreshed every [publish]
     # guard_check_minutes, and the guard evaluates every 15 minutes plus the
     # cron lag: at least guard_check_minutes + 16 (TransmitterConfig checks).
@@ -172,7 +172,7 @@ DEFAULT_CONFIG_TOML = """\
 # root = "/home/station/.transmitter"
 
 [station]
-# the delivered-packages folder (NFS on hugo); must contain a `.station-root`
+# the delivered-packages folder (NFS on the playout host); must contain a `.station-root`
 # marker file, or `plan` refuses (a down NFS mount is an empty directory)
 # root = "/nfs/media/station"
 # a package must be untouched this long before it may air
@@ -208,7 +208,7 @@ show_gap_seconds = 2.0
 # endpoint_url is set. Keys come from the environment:
 # R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY.
 # account_id = "..."
-# bucket = "lma-radio"
+# bucket = "my-station"
 # endpoint_url = "https://..."
 # segments per publish batch (state/horizon.json advances once per batch)
 batch_segments = 360

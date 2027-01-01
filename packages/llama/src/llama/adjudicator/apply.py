@@ -306,7 +306,7 @@ def silenced_flags(pre: Show, post: Show, verdict: Verdict, gate: GateResult | N
                    mode: Mode) -> list[str]:
     """Pre-apply flags whose key is gone after the apply and that the verdict does not
     account for: in `auto`, a judgement passing `flag_passes`; in `accept`, any judgement
-    `spurious` or `real-fixed-by-action` (Shawn's acceptance replaces the bar)."""
+    `spurious` or `real-fixed-by-action` (the operator's acceptance replaces the bar)."""
     after = {_key(f, post) for f in post.review_flags}
     judged = first_judgements(verdict)
     out: list[str] = []

@@ -21,7 +21,7 @@ export interface PlaylistConfig {
   /** Where players start, in segments before the listed end: emitted on every
    * live playlist as EXT-X-START:TIME-OFFSET and EXT-X-SERVER-CONTROL:HOLD-BACK
    * (iOS honours both at VERSION 3, measured 2026-10-12). Deployment rule:
-   * holdBack = lookahead, which hugo's dead-clock check relies on (it dates the
+   * holdBack = lookahead, which the playout host's dead-clock check relies on (it dates the
    * playlist by its newest PROGRAM-DATE-TIME minus this offset). Default 0. */
   holdBack?: number;
 }
