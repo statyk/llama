@@ -41,7 +41,7 @@
 - Delete: `docs/ux-review.md`
 
 **Interfaces:**
-- Produces: `python3 check_docs.py <repo>`, exit 0 when clean, else one line per problem. Checks, over `README.md`, `docs/*.md` and every `CLAUDE.md` outside `docs/superpowers/`: relative links and heading anchors resolve (GitHub slugs); each "section N step M" and "N.M step K" citation, in docs and in `antenna/`, `packages/` and `scripts/` source, names a numbered step that exists in `docs/playout-setup.md`; no match for the personal terms, case-insensitive: whole word `hugo`, `shawn`, `/Users/`, `/Volumes/`, `lma-radio`, `roydemure`, `this Mac`, `~/tts-bakeoff`. `--personal-src` applies the personal terms to shipped source as well. Exempt: the spec's list, `LICENSE` files, package author metadata.
+- Produces: `python3 check_docs.py <repo>`, exit 0 when clean, else one line per problem. Checks, over `README.md`, `docs/*.md` and every `CLAUDE.md` outside `docs/superpowers/`: relative links and heading anchors resolve (GitHub slugs); each "section N step M" and "N.M step K" citation, in docs and in `antenna/`, `packages/` and `scripts/` source, names a numbered step that exists in `docs/playout-setup.md` (skip a citation preceded by "spec": it points elsewhere); no match for the personal terms, case-insensitive: whole word `hugo`, `shawn`, `/Users/`, `/Volumes/`, `lma-radio`, `roydemure`, `this Mac`, `~/tts-bakeoff`, and, as words with optional digits or suffix, `phil`, `phil_ex`, `monroe`, `kurt`, `troymcclure`, `billgraham`, `eotoband`, `themotet`, `warrenzevon`. (A hit that is a musician or an example query, not a presenter or a station show, goes on an allow list in the script with its reason.) `--personal-src` applies the personal terms to shipped source as well. Exempt: the spec's list, `LICENSE` files, package author metadata.
 - Produces: `docs/llama.md` headings `Configuration`, `Exploring artists`, `Re-checking held shows`, and command sections for `deliver`, `clear-mark`, `adjudicate`, `audio-prepass`.
 
 - [ ] **Step 1:** Create the worktree venv: `python3 -m venv .venv && ./.venv/bin/pip install -e packages/herder -e "packages/llama[dev]" -e packages/emcee -e "packages/transmitter[dev]"`. Check that `./.venv/bin/python -c "import llama; print(llama.__file__)"` prints a path inside the worktree. Run `./.venv/bin/python -m pytest -q` and record the baseline.
@@ -62,9 +62,9 @@
 - Produces: `docs/emcee.md` headings `Setup`, `Bed files`, `Presenters`, `Assigning presenters to profiles`, `Voicing`, `Re-voicing with --keep-script`, `Reading emcee status`, `Moving shows between profiles`, `Pronunciations`, `Ad-hoc narration`, `The station lock`, `Running from an agent`; `docs/local-tts.md` headings `Installing the server`, `Calibrated models`, `Sampling`, `The server lock`, `Unloading and memory`, `Moving a presenter`, `Upgrading and rolling back`, `Announcement pieces`.
 
 - [ ] **Step 1:** Write `docs/emcee.md` from the README's emcee section and the emcee command docstrings (`run`, `voice`, `say`, `retitle`, `move`, `status`), so Task 6 can cut them. Include the exact skip and refusal messages an operator would search for.
-- [ ] **Step 2:** Write `docs/local-tts.md` from README "Local TTS on this Mac", "Higgs Audio v3 on air" and "Concert announcement pieces". Keep both plists with the placeholder labels and the evidence-doc links. Present Qwen and Higgs as two supported models, not as a rollout.
+- [ ] **Step 2:** Write `docs/local-tts.md` from README "Local TTS on this Mac", "Higgs Audio v3 on air" and "Concert announcement pieces". Keep both plists, paste-as-is and valid XML: placeholder labels, and the station folder and presenter as shell variables set above the heredoc (`STATION_ROOT=...`, `PRESENTER=...`), not angle brackets. Keep the evidence-doc links. Present Qwen and Higgs as two supported models, not as a rollout.
 - [ ] **Step 3:** Cut the pre-split upgrade section, the two named shows with profane titles (to `station-notes.md`) and the measurement narrative; keep each resulting rule in a line.
-- [ ] **Step 4:** Merge README "Package format (v3)" into `docs/station-brief.md` where it adds anything.
+- [ ] **Step 4:** Merge README "Package format (v3)" into `docs/station-brief.md` where it adds anything, and make that file generic (it names a presenter).
 - [ ] **Step 5:** Check every `emcee` flag and config key against `--help` and `emcee config init --stdout`. Commit.
 
 ### Task 3: Playout docs
@@ -73,9 +73,9 @@
 - Modify: `docs/playout-setup.md`, `docs/playout-incident-runbook.md`
 
 - [ ] **Step 1:** Save the numbered section and step list of `playout-setup.md` from before the edit.
-- [ ] **Step 2:** Make both files generic per Global Constraints. Cut dated rulings, one-time cutover history and measurement narrative, keeping each rule. Keep the oldest-safe-rollback commit in 7.5, section 7.7, and every alert key.
+- [ ] **Step 2:** Make both files generic per Global Constraints. Cut dated rulings, one-time cutover history and measurement narrative, keeping each rule. Keep the oldest-safe-rollback commit in 7.5, section 7.7, and every alert key. A step cited from anywhere else keeps its full procedure, not a stub: 7.4 steps 2, 3 and 8 in particular, including the warnings to commit `STATION_NAME` and leave `METRONOME` on.
 - [ ] **Step 3:** Point its two launchd/README mentions at `docs/local-tts.md#announcement-pieces`.
-- [ ] **Step 4:** Compare the numbered list with Step 1's: no number may name a different step. Run the checker: no broken citation and no personal term in these two files. Commit.
+- [ ] **Step 4:** Compare the numbered list with Step 1's: no number may name a different step, and no cited step is a stub. Run the checker: no broken citation and no personal term in these two files. Commit.
 
 ### Task 4: README, references and source mentions
 
@@ -122,7 +122,7 @@ def test_help_text_stays_short():
     assert long == []
 ```
 
-- [ ] **Step 2:** Run it. Expected: FAIL listing `deliver`, `clear-mark`, `reapply`, `rm` and 10 options, among them `fix --set-encore` (55 words).
+- [ ] **Step 2:** Run it. Expected: FAIL listing `deliver`, `clear-mark`, `reapply`, `rm` and about a dozen options, among them `fix --set-encore` (55 words).
 - [ ] **Step 3:** Trim those, then read every other `llama` help string and cut what does not help choose or use the command. Keep the spec's warnings in `deliver`, `rm` and `redo`. Add `Details: https://github.com/statyk/llama/blob/main/docs/llama.md` where a doc section says more. Confirm each cut fact is in `docs/llama.md`, adding it if not.
 - [ ] **Step 4:** Run the llama tests: PASS. Render `fix`, `deliver`, `get` and `redo` at `COLUMNS=100` and read them. Commit.
 
@@ -133,8 +133,8 @@ def test_help_text_stays_short():
 - Test: `packages/emcee/tests/test_cli_boundary.py`; wording in `test_keep_script.py:656` and `test_status_cmd.py:739` only if it changed
 
 - [ ] **Step 1:** Add `test_help_text_stays_short` as in Task 5, against `emcee.cli.app`, and `test_every_command_help_renders` as in `packages/llama/tests/test_cli.py:70-79`, without its `suppress` assertion.
-- [ ] **Step 2:** Run it. Expected: FAIL listing `run` (739), `voice` (413), `say` (364), `retitle`, `pieces`, `move`, and 7 options, among them `voice --fresh` (92).
-- [ ] **Step 3:** Trim, as in Task 5, with `docs/emcee.md` (`docs/local-tts.md` for `pieces`). `run` keeps: prints a plan and asks; one run at a time; a failed re-voice leaves the show off the air. `lock clear` keeps: only when the writer is gone.
+- [ ] **Step 2:** Run it. Expected: FAIL listing `run` (739), `voice` (413), `say` (364), `retitle`, `pieces`, `move`, and several options, among them `voice --fresh` (92).
+- [ ] **Step 3:** Trim, as in Task 5, with `docs/emcee.md` (`docs/local-tts.md` for `pieces`). `run` keeps: prints a plan and asks; one run at a time; a failed re-voice leaves the show off the air. `voice` keeps: a failed re-voice leaves the show off the air until it is retried. `lock clear` keeps: only when the writer is gone.
 - [ ] **Step 4:** Move a docstring fact that only maintainers need into a comment beside the code, unless `packages/emcee/CLAUDE.md` already has it.
 - [ ] **Step 5:** Run the emcee tests: PASS. Render `run`, `voice`, `say` and `status` at `COLUMNS=100` and read them. Commit.
 
@@ -142,5 +142,5 @@ def test_help_text_stays_short():
 
 - [ ] **Step 1:** `check_docs.py --personal-src` is clean; the full Python suite and the antenna suite pass.
 - [ ] **Step 2:** Grep for each item in the spec's "Warnings that must survive" and record file and line.
-- [ ] **Step 3:** From `git show fecd554b:README.md` and the old `docs/workflow.md` and playout docs, list every "never", "do not", "don't", "before" and "only after" instruction; each is found in the new docs or appears in a handback table.
-- [ ] **Step 4:** Follow the README quick start's commands with `--help` or `--dry-run` in a clean `LLAMA_ROOT`/`EMCEE_ROOT`. Fix what fails and commit.
+- [ ] **Step 3:** From commit `b67c487a` (the last before any change), list, in `README.md`, `docs/workflow.md`, `docs/playout-*.md`, `docs/station-brief.md` and the help text of both `cli.py` files, every "never", "do not", "don't", "before" and "only after" instruction; each is found in the new docs or help or appears in a handback table.
+- [ ] **Step 4:** Try the README quick start with `HOME` and `EMCEE_ROOT` set to a fresh temporary folder (llama has no root variable; it always uses `~/.llama`). Run the two `config init` commands for real and everything else with `--help` only: `get` and `deliver` have no dry run. Fix what fails and commit.
