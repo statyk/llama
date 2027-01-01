@@ -30,7 +30,7 @@ Alerts come from two places, and each one handles repeats differently.
 
 - **An alert that sends "resolved":** treat it as still broken until the
   "resolved" message arrives.
-- **A the playout host event alert** (`prune`, `publish`, `put-budget`, `horizon-held`,
+- **A playout-host event alert** (`prune`, `publish`, `put-budget`, `horizon-held`,
   `frame-count-drift`, `publish-state`, `dead-clock-check`): you get
   one message, then nothing for 6 h even if it fires every minute. It never
   sends "resolved" (the exceptions are `clock` and `history`, which do). The journal is the only place that shows whether it is
@@ -43,7 +43,7 @@ Alerts come from two places, and each one handles repeats differently.
   No new line for the code in the last ~10 minutes means it has stopped.
   `transmitter status` does not answer this: it keeps an event code active
   until 6 h pass without a fire.
-- **A second message for the same the playout host event code** (with "(N more…)")
+- **A second message for the same playout-host event code** (with "(N more…)")
   means it has been firing for 6 h. Treat that as persistent.
 
 ## 2. First look, any alert
@@ -63,7 +63,7 @@ Alerts come from two places, and each one handles repeats differently.
 ## 3. Urgency at a glance
 
 The runway: the playout host keeps about 20–24 h of audio published ahead (`lead_hours`
-24, refilled below `low_water_hours` 20). Most the playout host failures stop **new**
+24, refilled below `low_water_hours` 20). Most playout-host failures stop **new**
 audio being published without touching what is already up, so listeners
 are unaffected until the lead runs out. `lead-low` fires at 16 h of lead
 left (`LEAD_FLOOR_HOURS`).
@@ -92,7 +92,8 @@ listeners probably have a frozen or blocked stream.
   stream about 15 min after its last lease renewal (`playout-setup.md`
   section 9).
 - **403:** the kill switch was probably left on. Check the WAF rule
-  "station: kill switch"; if you enabled it by hand, see section 4 step 4.
+  "station: kill switch"; if you enabled it by hand, see
+  `playout-setup.md` section 4 step 4.
 - **Unreachable:** check the domain and DNS, and the playout host's own network.
 
 ### `guard-stale` (level, has "resolved")
@@ -101,7 +102,7 @@ or the guard last evaluated more than 45 min ago (it should every 15).
 **Effect:** monitoring only. An unreadable guard is treated as blocked, so
 the playout host also pauses publishing.
 **Do:** suspect the antenna clock (same checks as a stale `dead-clock`). It is
-expected right after upgrading transmitter before antenna (section 6 intro).
+expected right after upgrading transmitter before antenna (`playout-setup.md` section 6 intro).
 
 ### `station-root` (level, has "resolved")
 Gated: pages only after 3 consecutive ticks that ran plan or render; a single failure is logged, not sent.
@@ -110,7 +111,7 @@ Gated: pages only after 3 consecutive ticks that ran plan or render; a single fa
 **Effect:** planning stops, so no new shows are added. Publishing continues,
 and the existing lead keeps playing.
 **Do:** check the NFS mount on the playout host and that `<root>/.station-root` exists
-(section 3 step 2). It resolves on the next successful plan step.
+(`playout-setup.md` section 3 step 2). It resolves on the next successful plan step.
 
 ### `plan` / `render` (level, has "resolved")
 Gated: pages only after 3 consecutive ticks that ran the step; a single failure is logged, not sent.
@@ -263,7 +264,7 @@ condition clears.
 | `budget-unreadable` | `state/budget.json` is not JSON or unreadable (gated: pages after 3 consecutive minutes) | a raise cannot apply; the configured budget is used | rewrite with `transmitter budget --raise-to <usd>`, or delete the file |
 | `budget-file-invalid` | a raise in `state/budget.json` is rejected (e.g. expires after the period end) | raise ignored; sent once | re-raise with `transmitter budget --raise-to <usd>` |
 | `waf-api` | the kill-switch rule could not be set (gated: pages after 3 consecutive minutes; a single 5 s WAF API timeout at :00/:30 no longer pages) | while blocked, the block is cooperative only (ENDLIST + off-air page); after unblocking, the switch may stay on and 403 (→ the playout host's `dead-clock` after 17 checks) | check `CF_WAF_TOKEN`/`CF_ZONE_ID` and that the rule exists exactly once (section 6.2 step 5). Retries every minute |
-| `waf-corrected` | the kill switch differed from the guard's decision (someone toggled it in the dashboard) and was corrected | none; never "resolved" | use `transmitter offair` instead of the dashboard (section 4 step 4) |
+| `waf-corrected` | the kill switch differed from the guard's decision (someone toggled it in the dashboard) and was corrected | none; never "resolved" | use `transmitter offair` instead of the dashboard (`playout-setup.md` section 4 step 4) |
 
 ### Clock
 

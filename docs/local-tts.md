@@ -259,6 +259,10 @@ For a smaller step back, to a version that has local TTS but lacks newer keys, r
 not know: `[tts.mlx_audio.paths]`, `[tts.mlx_audio.sampling]` and `unload_after` in the config, and
 `[tts_sampling]` in each presenter (`--clear-temperature --clear-top-p --clear-top-k`).
 
+Versions before 2.26.0 do not know Higgs either. Before installing one, move every presenter pinned to
+Higgs back to Qwen (`emcee presenter edit <id> --clear-tts-model`) or unpin it, and set
+`[tts.mlx_audio] model` to the Qwen model; otherwise those presenters' packages fail.
+
 A moved presenter never reuses clips from the other backend, so its next packages re-render.
 
 ## Announcement pieces

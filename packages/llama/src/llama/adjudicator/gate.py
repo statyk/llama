@@ -610,7 +610,8 @@ def _kept_count(entry) -> int | None:
 
 
 def _operator_pinned(bundle: Bundle) -> bool:
-    """Whether overrides.json pins the CURRENT recording by the operator's choice (ruling, 2026-11-07: that choice of recording is the decision): `recording_source`
+    """Whether overrides.json pins the CURRENT recording by the operator's choice
+    (ruling, 2026-11-07: that choice of recording is the decision): `recording_source`
     "operator", or absent (a pin from before the field; every one came from `fix`). A
     pin the adjudicator wrote on an auto switch ("adjudicate"), or any other value, is not."""
     ov = bundle.overrides

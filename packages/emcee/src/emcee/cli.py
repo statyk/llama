@@ -619,10 +619,10 @@ def run(
 ):
     """Voice every pending package in the station folder.
 
-    Prints a plan and asks before any LLM or TTS call. Run only one `emcee run` at
-    a time per station. A re-voice that fails leaves that show off the air until a
-    retry succeeds. With --keep-script --presenter ID it re-voices that presenter's
-    shows from their existing scripts instead.
+    Prints a plan and asks before any LLM or TTS call. Run only one `emcee run`
+    at a time per station. A re-voice that fails leaves that show off the air
+    until a retry succeeds. With --keep-script --presenter ID it re-voices that
+    presenter's shows from their existing scripts instead.
 
     Details: https://github.com/statyk/llama/blob/main/docs/emcee.md
     """

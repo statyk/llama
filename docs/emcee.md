@@ -241,7 +241,7 @@ says `kept script`, and plain `emcee run` skips it. Retry with `emcee voice <sho
 Any filter switches to the per-show table. Profiles are the effective ones: a recorded move,
 else an artist rule, else llama's.
 
-- **The summary** counts ready, pending and other (`unsupported` plus `error`) per profile,
+- **The summary** counts ready, pending, other (`unsupported` plus `error`) and awaiting fix per profile,
   with the assigned presenter and `voiced on`, the recorded backends (`?` = no record).
 - **Profile column:** a moved show reads `southern (from funk)`, plus `[no assign entry]`
   when the target has none.
@@ -251,14 +251,14 @@ else an artist rule, else llama's.
 - **Reasons column:** `unvoiced`, `kept script`, `no script`, `no m3u`, `N clips missing`,
   `N of M audio missing`.
 - **States:** `unsupported` is a manifest older than version 3; `error` is a malformed
-  manifest, with its message.
+  manifest, with its message; `awaiting-fix` is marked for re-processing, and is neither voiced
+  nor aired until llama re-delivers it.
 - **"Pending" does not always mean off the air.** A show pending only because its profile
   changed keeps airing its old voicing until the new one lands.
 
 `--json` rows carry `slug`, `state`, `reasons`, `profile`, `delivered_profile`,
 `profile_source`, `voiced_by`, `assigned_presenter`, `assignment_source`, `tts` (as recorded,
-or null), `move_problem`, `tts_now` (`{backend, model}`, `{unresolved: <message>}` or null),
-`tts_drifted`, `voiced_on` and `voiced_before`.
+or null), `move_problem`, `tts_now` (`{backend, model, sampling}`, `{unresolved: <message>}` or null), `tts_drifted`, `awaiting_fix`, `voiced_on` and `voiced_before`.
 
 **Voicing dates.** `voiced_on` is the local date the newest clip was rendered;
 `voiced_before` is a date the voicing is known to predate. A run that renders a clip sets the
@@ -379,4 +379,5 @@ With no terminal, `emcee run` refuses without `--yes`. An agent should:
    scans again, so anything delivered, moved or edited in between is voiced without having
    been shown. With `--sample`, pass the dry run's seed.
 
-The same holds for `emcee lock clear`: show the holder, and pass `--yes` only once approved.
+The same holds for `emcee lock clear` and `emcee retitle`: show the holder, or the `--dry-run`
+plan, and pass `--yes` only once approved.

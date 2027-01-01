@@ -334,7 +334,7 @@ the real account. The first run's results (2026-10-11) are in
 
 The guard runs in the clock Worker. It reads the account's usage every 15 minutes and prices it (budget $15 a month, including the $5 Workers Paid base). It **blocks** the station (ENDLIST playlist, off-air `index.html`, the WAF kill switch) when actual spend reaches 90% or projected spend reaches 100%, or when it has had no successful reading for 6 hours. It alerts at 50% and 80%. `transmitter offair on` blocks the station too. Design: `docs/superpowers/specs/2026-10-09-playout-design.md` ("Cost guard", "Alerts and operations").
 
-The billing period starts on day 11 of each month, 00:00 UTC (the committed var `BILLING_ANNIVERSARY_DAY`). Upgrade transmitter and antenna in either order. If transmitter is upgraded first, the playout host alerts `guard-stale` until antenna is deployed (no guard has evaluated yet): expected.
+The billing period starts at 00:00 UTC on the day of the month set in `BILLING_ANNIVERSARY_DAY` in `antenna/wrangler.jsonc`. **Before the first deploy, set it to your own account's billing day** (the committed value is one station's): the cost guard sums spend over that period. Upgrade transmitter and antenna in either order. If transmitter is upgraded first, the playout host alerts `guard-stale` until antenna is deployed (no guard has evaluated yet): expected.
 
 ### 6.1 transmitter on the playout host
 
@@ -760,7 +760,7 @@ Run with the station up and **not yet shared**. Run the `transmitter` commands a
 - [ ] **A network blip shows no notice.** While playing in Chrome, toggle the computer's Wi-Fi off, then on. A ~20 s blip shows nothing: hls.js holds up to 130 s of buffer and recovery acts only on a stalled position, so the outage must outlast the buffer plus about 20 s to see the state. Then the page says "Reconnecting…" while stalled, never the off-air notice, and resumes by itself (the new player's recovery waits for an HTTP answer before it restarts the stream). A longer outage ends in the notice "Lost the stream." after about 10 minutes of failed attempts, with a *Try again* key; *Play* while a session is on also waits for an HTTP answer before rejoining, and with no answer leaves the element alone.
 - [ ] **A spend trip and a raise.**
       1. `npx wrangler deploy --var MONTHLY_BUDGET_USD:5.5`. Within 15 min (the next evaluation), the actual $5+ is ≥ 90% of $5.50, so you see:
-         - an urgent email "Station blocked: spend" (the push follows via playout-host's relay within ~1 min; `tripped-spend` is never gated);
+         - an urgent email "Station blocked: spend" (the push follows via the playout host's relay within ~1 min; `tripped-spend` is never gated);
          - the station blocked as above;
          - `transmitter budget` → `TRIPPED (spend)`.
       2. `transmitter budget --raise-to 7` (or any figure above both the projected one that `transmitter budget` shows and actual / 0.9: the trip is actual >= 90% OR projected >= 100%). Within ~1 min the raise triggers an evaluation; it is under the thresholds, so the station is unblocked within ~1 min, and the "resolved" message arrives about 15 minutes later (section 7's cooldown).

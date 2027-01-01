@@ -135,4 +135,6 @@ GPL-3.0-or-later; see [LICENSE](LICENSE). Vendored data:
 `packages/llama/src/llama/data/set_breaks.csv` is from
 [eichblatt/deadstream](https://github.com/eichblatt/deadstream) (GPL-3.0), and
 `yamnet.onnx` is converted from Google's YAMNet (Apache-2.0). Sources and
-attribution are in [the data folder's README](packages/llama/src/llama/data/README.md). The player's fonts are under the SIL Open Font License, in `antenna/public/assets/fonts/`.
+attribution are in [the data folder's README](packages/llama/src/llama/data/README.md). The player's fonts
+are under the SIL Open Font License (Caveat, Libre Baskerville) and Apache-2.0 (Special
+Elite), with the texts in `antenna/public/assets/fonts/`.

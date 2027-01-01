@@ -41,7 +41,7 @@
  * re-check. Every other key (the spend and off-air latches, `once` keys, the
  * already-debounced ones) is sent at its first presence and stores no streak.
  *
- * Off-account text (email, and the relay, which leaves the account via playout-host)
+ * Off-account text (email, and the relay, which leaves the account via the playout host)
  * never carries an account, zone, ruleset or rule ID: both pass title and
  * message through `redact`. The structured log lines keep the detail. */
 

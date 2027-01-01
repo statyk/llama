@@ -3279,8 +3279,8 @@ def clear_mark_cmd(
     """Clear the awaiting-fix mark on one voiced station copy, keeping its voicing.
 
     Writes nothing unless the show was re-processed after it was marked and still
-    matches the station copy (or --accept-change). An unvoiced copy is re-delivered
-    with `llama deliver` instead. Refuses while emcee is running.
+    matches the station copy (or --accept-change). An unvoiced copy is delivered
+    again with `llama deliver` instead. Refuses while emcee is running.
 
     Details: https://github.com/statyk/llama/blob/main/docs/llama.md
     """
