@@ -1,6 +1,8 @@
 # Documentation and Help-Text Revamp Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** Use superpowers:executing-plans. The operator chose this shape on 2027-01-01 to save usage, and it overrides the delegate-by-default rule: **one session writes everything inline; no orchestrator, no implementer subagents, no per-task reviews; one Opus review of the whole branch in Task 6.** Tick the checkboxes as you go.
+
+**Usage:** the weekly meter was at 92% at 16:25 on Jan 1, resets Jan 2 at 6am, and an `emcee run` shares it. Run `claude -p "/usage" | sed -n '3,5p'` after each commit. At 97% weekly, commit, write where you stopped under "Progress" at the end of this file, and stop until the reset. Commit after each doc, not only each task.
 
 **Goal:** A short README covering all four components, details in linked docs free of personal setup, and `llama`/`emcee` help that fits on a screen.
 
@@ -16,27 +18,27 @@
 - `docs/superpowers/` is off limits except this plan and its spec.
 - No behavior changes. Output strings change only where they name hugo.
 - Command help string: at most 80 words, options not counted. Option help: at most 20 words.
-- Every "never", "do not", "before" or "only after" instruction in a source doc is kept, or listed in the handback with the reason it went.
-- Section and step numbers in `docs/playout-setup.md` do not change; a cut step leaves a one-line stub.
+- Every "never", "do not", "before" or "only after" instruction in a source doc is kept, or listed in `moved.md` with the reason it went.
+- Section and step numbers in `docs/playout-setup.md` do not change; no numbered step is cut.
 - Real hostnames, paths and presenter specifics never appear in commit messages or handbacks.
 - Placeholders: `<user>`, `<repo>`, `<station root>`, `<bucket>`, `<host>`, `<id>` for a presenter, `<show>` for a package, `com.example.mlx-audio` and `com.example.emcee-pieces` for launchd labels. Prose says "the playout host", and "the Mac running emcee" only where a Mac is required.
 - Commits end with the session's `Co-Authored-By` line.
-- Each handback has a table: source section, then moved (where) or cut (why).
+- Keep a running list in `$SCRATCH/moved.md`: each README section, then moved (where) or cut (why).
 
 ## Review Focus
 
-- A reader with only a released binary, no checkout: `Details:` lines must be full GitHub URLs (Tasks 5 and 6 test this).
-- Square brackets in help, such as `[tts]`: rich reads them as markup and drops the text or crashes; keep the `\[` escapes (Tasks 5 and 6 render every command).
+- A reader with only a released binary, no checkout: `Details:` lines must be full GitHub URLs (Task 5 tests this).
+- Square brackets in help, such as `[tts]`: rich reads them as markup and drops the text or crashes; keep the `\[` escapes (Task 5 renders every command).
 - An operator mid-incident following "section 4 step 4" from the runbook: it must reach the same procedure as before (Task 3, checker).
 - A newcomer on Linux following the quick start: no step may need a Mac, the author's folders or a presenter that does not exist (Task 4).
-- An operator with config from before the trim: no key, default or strictness rule documented today may vanish from the docs (Tasks 1 and 2, handback table).
+- An operator with config from before the trim: no key, default or strictness rule documented today may vanish from the docs (Tasks 1 and 2, `moved.md`).
 
 ---
 
 ### Task 1: Groundwork and `docs/llama.md`
 
 **Files:**
-- Create: `~/lma-radio-ops/station-notes.md` (outside the repo), `$SCRATCH/check_docs.py` (throwaway; the dispatcher supplies `$SCRATCH`)
+- Create: `~/lma-radio-ops/station-notes.md` (outside the repo), `$SCRATCH/check_docs.py` (throwaway; `$SCRATCH` is the session's scratchpad folder)
 - Rename: `docs/workflow.md` to `docs/llama.md`, then modify
 - Delete: `docs/ux-review.md`
 
@@ -73,9 +75,9 @@
 - Modify: `docs/playout-setup.md`, `docs/playout-incident-runbook.md`
 
 - [ ] **Step 1:** Save the numbered section and step list of `playout-setup.md` from before the edit.
-- [ ] **Step 2:** Make both files generic per Global Constraints. Cut dated rulings, one-time cutover history and measurement narrative, keeping each rule. Keep the oldest-safe-rollback commit in 7.5, section 7.7, and every alert key. A step cited from anywhere else keeps its full procedure, not a stub: 7.4 steps 2, 3 and 8 in particular, including the warnings to commit `STATION_NAME` and leave `METRONOME` on.
+- [ ] **Step 2:** Make both files generic per Global Constraints, by targeted replacement. Do not rewrite or re-trim the prose. Cut only what is plainly finished history, and no numbered step. 7.4, 7.5, 7.7 and every alert key stay whole.
 - [ ] **Step 3:** Point its two launchd/README mentions at `docs/local-tts.md#announcement-pieces`.
-- [ ] **Step 4:** Compare the numbered list with Step 1's: no number may name a different step, and no cited step is a stub. Run the checker: no broken citation and no personal term in these two files. Commit.
+- [ ] **Step 4:** Compare the numbered list with Step 1's: no number may name a different step. Run the checker: no broken citation and no personal term in these two files. Commit.
 
 ### Task 4: README, references and source mentions
 
@@ -93,13 +95,13 @@
 - [ ] **Step 4:** Replace hugo and the author's name or paths in the `CLAUDE.md` files and shipped source ("the operator", "the playout host"). The command in `scripts/CLAUDE.md` with a `/Users/` path becomes `<repo>/...`.
 - [ ] **Step 5:** Run `check_docs.py --personal-src`: clean. Run the Python suite, and `npm ci && npm test && npm run typecheck` in `antenna/`: both pass. Commit.
 
-### Task 5: llama help
+### Task 5: Help text
 
 **Files:**
-- Modify: `packages/llama/src/llama/cli.py` and the modules that register its commands
-- Test: `packages/llama/tests/test_cli.py`
+- Modify: `packages/llama/src/llama/cli.py` and the modules that register its commands; `packages/emcee/src/emcee/cli.py`
+- Test: `packages/llama/tests/test_cli.py`, `packages/emcee/tests/test_cli_boundary.py`; wording in `test_keep_script.py:656` and `test_status_cmd.py:739` only if it changed
 
-- [ ] **Step 1: Write the failing test**, next to `test_every_command_help_renders`:
+- [ ] **Step 1: Write the failing test** in both test files (each with its own `app`):
 
 ```python
 def test_help_text_stays_short():
@@ -122,25 +124,20 @@ def test_help_text_stays_short():
     assert long == []
 ```
 
-- [ ] **Step 2:** Run it. Expected: FAIL listing `deliver`, `clear-mark`, `reapply`, `rm` and about a dozen options, among them `fix --set-encore` (55 words).
-- [ ] **Step 3:** Trim those, then read every other `llama` help string and cut what does not help choose or use the command. Keep the spec's warnings in `deliver`, `rm` and `redo`. Add `Details: https://github.com/statyk/llama/blob/main/docs/llama.md` where a doc section says more. Confirm each cut fact is in `docs/llama.md`, adding it if not.
-- [ ] **Step 4:** Run the llama tests: PASS. Render `fix`, `deliver`, `get` and `redo` at `COLUMNS=100` and read them. Commit.
+Give emcee `test_every_command_help_renders` too, as in `packages/llama/tests/test_cli.py:70-79`, without its `suppress` assertion.
 
-### Task 6: emcee help
+- [ ] **Step 2:** Run both. Expected: FAIL. llama lists `deliver`, `clear-mark`, `reapply`, `rm` and about a dozen options; emcee lists `run` (739), `voice` (413), `say` (364), `retitle`, `pieces`, `move` and several options.
+- [ ] **Step 3:** Trim them, then read the remaining help once and cut what does not help choose or use the command. Add `Details: https://github.com/statyk/llama/blob/main/docs/llama.md` (`emcee.md`, or `local-tts.md` for `pieces`) where a doc says more. Confirm each cut fact is in the doc. Move a fact only maintainers need into a code comment, unless the component's `CLAUDE.md` has it.
+- [ ] **Step 4:** Check the warnings that stay in help: `deliver` (`--replace-voiced` discards script and audio), `rm`, `redo`; `run` (prints a plan and asks; one run at a time; a failed re-voice leaves the show off the air), `voice` (the same failure warning), `lock clear` (only when the writer is gone).
+- [ ] **Step 5:** Run both suites: PASS. Render `llama fix`, `llama deliver`, `emcee run`, `emcee voice` at `COLUMNS=100` and read them. Commit.
 
-**Files:**
-- Modify: `packages/emcee/src/emcee/cli.py`
-- Test: `packages/emcee/tests/test_cli_boundary.py`; wording in `test_keep_script.py:656` and `test_status_cmd.py:739` only if it changed
-
-- [ ] **Step 1:** Add `test_help_text_stays_short` as in Task 5, against `emcee.cli.app`, and `test_every_command_help_renders` as in `packages/llama/tests/test_cli.py:70-79`, without its `suppress` assertion.
-- [ ] **Step 2:** Run it. Expected: FAIL listing `run` (739), `voice` (413), `say` (364), `retitle`, `pieces`, `move`, and several options, among them `voice --fresh` (92).
-- [ ] **Step 3:** Trim, as in Task 5, with `docs/emcee.md` (`docs/local-tts.md` for `pieces`). `run` keeps: prints a plan and asks; one run at a time; a failed re-voice leaves the show off the air. `voice` keeps: a failed re-voice leaves the show off the air until it is retried. `lock clear` keeps: only when the writer is gone.
-- [ ] **Step 4:** Move a docstring fact that only maintainers need into a comment beside the code, unless `packages/emcee/CLAUDE.md` already has it.
-- [ ] **Step 5:** Run the emcee tests: PASS. Render `run`, `voice`, `say` and `status` at `COLUMNS=100` and read them. Commit.
-
-### Task 7: Final check
+### Task 6: Final check
 
 - [ ] **Step 1:** `check_docs.py --personal-src` is clean; the full Python suite and the antenna suite pass.
-- [ ] **Step 2:** Grep for each item in the spec's "Warnings that must survive" and record file and line.
-- [ ] **Step 3:** From commit `b67c487a` (the last before any change), list, in `README.md`, `docs/workflow.md`, `docs/playout-*.md`, `docs/station-brief.md` and the help text of both `cli.py` files, every "never", "do not", "don't", "before" and "only after" instruction; each is found in the new docs or help or appears in a handback table.
-- [ ] **Step 4:** Try the README quick start with `HOME` and `EMCEE_ROOT` set to a fresh temporary folder (llama has no root variable; it always uses `~/.llama`). Run the two `config init` commands for real and everything else with `--help` only: `get` and `deliver` have no dry run. Fix what fails and commit.
+- [ ] **Step 2:** Try the README quick start with `HOME` and `EMCEE_ROOT` set to a fresh temporary folder (llama has no root variable; it always uses `~/.llama`). Run the two `config init` commands for real and everything else with `--help` only: `get` and `deliver` have no dry run.
+- [ ] **Step 3:** One Opus reviewer over the whole branch, read-only, given the spec, `moved.md` and base commit `b67c487a`. Its main job: for every "never", "do not", "before" and "only after" instruction in the old `README.md`, `docs/workflow.md`, `docs/playout-*.md`, `docs/station-brief.md` and both CLIs' help, find it in the new docs or help, or in `moved.md`. Also: each item in the spec's warnings list, leftover personal details, and anything in the README a newcomer could not follow.
+- [ ] **Step 4:** Fix what holds, rerun Step 1, commit, and hand the branch to the operator. Do not merge or push.
+
+## Progress
+
+Nothing started.

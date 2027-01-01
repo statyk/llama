@@ -40,7 +40,7 @@ Anti-goal: a shorter set of docs that lost something an operator needs.
 | `docs/llama.md` | `docs/workflow.md` renamed (`git mv`), plus the README's config notes, `reapply` and replay harness, and artist search. New short sections for `clear-mark`, `adjudicate` and `audio-prepass`, and a corrected `deliver` section covering `--replace-voiced`; the old file lacks all four |
 | `docs/emcee.md` | Setup, bed files, presenters, assignment, voicing, `--keep-script`, status, moves, pronunciations, `say`, the station lock |
 | `docs/local-tts.md` | The mlx-audio server, calibrated models and sampling, server lock and unloading, memory, moving a presenter and rolling back, `emcee pieces` and its scheduled job |
-| `docs/playout-setup.md` | Same structure and **same section and step numbers** (the runbook, code and `CLAUDE.md` files cite both; a cut step leaves a one-line stub), made generic and trimmed |
+| `docs/playout-setup.md` | Same structure and **same section and step numbers** (the runbook, code and `CLAUDE.md` files cite both; no numbered step is cut), made generic; prose not otherwise rewritten |
 | `docs/playout-incident-runbook.md` | Same structure and alert keys, made generic |
 | `docs/station-brief.md` | The only description of the package format |
 | `docs/ux-review.md` | Deleted: a finished one-off review |
@@ -94,7 +94,7 @@ Existing tests that assert help wording change only where the wording did.
 ## Warnings that must survive
 
 General rule: every "never", "do not", "before" or "only after" instruction in a
-source doc is kept, or listed in the handback with the reason it went. At least:
+source doc is kept, or listed with the reason it went. At least:
 
 In the docs, and in help where the command is the one that does it:
 
@@ -129,7 +129,7 @@ In the docs, and in help where the command is the one that does it:
 ## Done when
 
 - Each README section removed is accounted for: moved (where) or cut (why), in a
-  table in the handback.
+  list kept with the work.
 - A search of the in-scope files finds no hugo, personal path, hostname or name
   outside license, authorship and the exempt files above.
 - Every relative link and anchor in the in-scope docs resolves, and so does every
