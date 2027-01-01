@@ -93,9 +93,8 @@ and is not saved.
   --keep-script`, `?` = no recorded presenter), and with `--fresh` renders only
   the named clips, adopting every other clip on disk; alone it compares cache
   keys as usual, so every clip may re-render; `--force` with `--fresh` and
-  `--keep-script` together is a usage error;
-  `themotet-2007-04-22` and `warrenzevon-2000-05-29` have scripts that say
-  profane titles, so re-voice those with a fresh script, not `--keep-script`),
+  `--keep-script` together is a usage error; a script that itself says something unairable, such as a profane
+  title, needs a fresh script, not `--keep-script`),
   `emcee status` (default: a summary by profile, ending in `voiced on`, the voiced packages by recorded TTS backend; `--list`/`-l`
   gives the per-package table (a header row unless `--no-header`) of ready/pending/unsupported/`error` with a TTS column (the recorded backend, `?` = no usable record, `(now: <backend>)` when the presenter now resolves to a different backend, `(now: new model)` when only the model moved, `(now: unresolved)` when it cannot resolve; models are in `--json`; the voice hash is not compared; display only, drift never changes readiness) and a short reasons column (`unvoiced`, `kept script`, `no script`, `no m3u`, `N clips missing`, `N of M audio missing`; blank for `awaiting-fix`; `--json` keeps the full text), `--profile`,
   `--state`, `--tts BACKEND` (`none` = voiced, no record) and `--drifted` filter and switch to that table on their own, `--json` is
@@ -136,7 +135,7 @@ and is not saved.
   mtime-identical) any manifest not in emcee's exact encoding
   (`json.dumps(m, indent=2) + "\n"`), pre-v3, unreadable, or with a non-object
   `dj_audio`. It keeps each manifest's original mtime (set on the temp before
-  the rename, re-checked after) because hugo's transmitter treats a manifest
+  the rename, re-checked after) because the playout host's transmitter treats a manifest
   younger than `quiet_minutes` (10) as ineligible and would drop planned
   shows. Order: plan, `Proceed?` (no TTY and no `--yes`: `error: refusing to
   write without confirmation; pass --yes`, exit 1), then a `ps` check
@@ -157,13 +156,12 @@ and is not saved.
   (`not attempted: …`, exit 1). Exit 1 only for a refused package, a skipped
   write or a stop; awaiting-fix, unchanged and unvoiced never affect it.
   **Hand restore:** see "Retitle hand restore" below. **An agent runs `emcee retitle --dry-run`, shows
-  the plan, and runs `emcee retitle --yes` only after Shawn approves, in a
-  separate tool call.**),
+  the plan, and runs `emcee retitle --yes` only after the operator approves, in a separate tool call.**),
   `emcee lock show [--station-root]` (prints the station lock's
   holder, read-only) and `emcee lock clear [--station-root] [--yes]` (shows the
   holder, asks, and removes the lock only if it is unchanged; for a lock whose
   writer is gone). **An agent runs `emcee lock show`, reports it, and runs `emcee
-  lock clear --yes` only after Shawn approves, in a separate tool call.**
+  lock clear --yes` only after the operator approves, in a separate tool call.**
   `emcee config init`.
 
 ## Retitle hand restore
@@ -172,7 +170,7 @@ To undo one show of an `emcee retitle` run, put its backup back with the same
 care as the writer: a temp file in the package directory, flushed and fsynced,
 its mtime set from the record BEFORE `os.replace` over `manifest.json`, then
 the mtime re-checked and re-applied (a `cp` rewrites the live manifest in
-place and leaves a fresh mtime, and hugo then drops its planned shows for
+place and leaves a fresh mtime, and the playout host then drops its planned shows for
 `quiet_minutes`). Run it only with no emcee or llama process running (`ps`;
 that also covers `scripts/backfill_*.py` and the campaign worktree's older
 llama, which ignore the lock) and no `.lma-station.lock` in the station root,
@@ -314,10 +312,10 @@ else:                                                # this run's write: put it 
   STT path end to end when verification applies (hosted: the bundled
   `emcee/data/preflight_en.wav`). Evidence: `docs/superpowers/2026-10-12-mlx-audio-probe.md`
   and `…-mlx-audio-calibration.md` (adding a model means a calibration run,
-  `scripts/mlx_audio_calibrate.py`). Runbook: README "Local TTS on this Mac".
+  `scripts/mlx_audio_calibrate.py`). Runbook: `docs/local-tts.md`.
   **Higgs on air: registry, sampling, lock, unload**
-  (`docs/superpowers/specs/2026-12-11-higgs-live-design.md`; runbook README
-  "Higgs Audio v3 on air"). `tts/registry.py:MLX_MODELS` entries carry the guard
+  (`docs/superpowers/specs/2026-12-11-higgs-live-design.md`; runbook
+  `docs/local-tts.md`). `tts/registry.py:MLX_MODELS` entries carry the guard
   calibration, default sampling, per-setting no-limit values (Higgs `top_p
   1.0`, `top_k 0`), fixed request fields (Qwen `repetition_penalty 1.0`),
   an optional frozen `legacy_baseline` and `needs_path`. Higgs is the stable
@@ -374,7 +372,7 @@ else:                                                # this run's write: put it 
   `packages/emcee/tests/test_no_llama_imports.py`) — its only input is the
   delivered package directory's files.
 - `emcee pieces <folder> --presenter <id> [--max-takes 4] [--limit N] [--dry-run]` (`pieces.py`;
-  operator runbook `docs/playout-setup.md` 7.6, launchd job in the README) voices transmitter's
+  operator runbook `docs/playout-setup.md` 7.6, launchd job in `docs/local-tts.md`) voices transmitter's
   announcement pieces: each `piece-<id>.txt` (`<id>` = `sha256(text)[:12]`; an id that does not
   match its text is skipped with `skip <id>: text does not match its id`) with neither a non-empty
   `piece-<id>.mp3` (symlinks followed, as transmitter does: a zero-byte or dangling mp3 is not
@@ -401,7 +399,7 @@ else:                                                # this run's write: put it 
   its own `tokens()` spells digits and `H:MM` times out as words and joins spelled letters (`l m a`
   -> `lma`). Template tokens (`TEMPLATE_WORDS`: phrase words plus every number word) must match
   exactly; a template final token (`continues`, `eastern`) is exact too. Name tokens compare
-  phonetically (Shawn's rulings 2026-11-25): each maximal run of name tokens is a span (title or
+  phonetically (operator rulings 2026-11-25): each maximal run of name tokens is a span (title or
   artist), spans are paired in order (a different count fails), and a paired span passes when
   `jellyfish.metaphone("".join(span_tokens))` is equal for wanted and heard (any digits in the span
   are appended to the key, since Metaphone drops digits). So Whisper splitting or joining a compound
@@ -425,4 +423,4 @@ else:                                                # this run's write: put it 
   into` is mid-sentence). `Lexicon._respell` keeps a dropped period (`moe.,moe,`) at a sentence end;
   a capitalized word straight after a mid-sentence name is its known wrong guess (`the moe.
   Halloween show`), so an abbreviation that precedes names (`St.,Saint`) is written as the whole
-  phrase instead (README "Pronunciations").
+  phrase instead (`docs/emcee.md` "Pronunciations").

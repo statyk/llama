@@ -344,7 +344,7 @@ export async function runClock(deps: ClockDeps): Promise<ClockResult> {
     if (!outcome.tripped && leadMs < config.leadFloorMs) {
       conditions.push({ key: "lead-low", priority: "high", resolvable: true, title: "Published lead below floor",
                         message: `The published lead is ${(leadMs / 3_600_000).toFixed(1)} h (floor ` +
-                                 `${(config.leadFloorMs / 3_600_000).toFixed(1)} h): is transmitter on hugo publishing?` });
+                                 `${(config.leadFloorMs / 3_600_000).toFixed(1)} h): is transmitter on the playout host publishing?` });
     }
     const src: LiveSource = { horizon, fallback: inputs.fallback, offair: inputs.offair };
     // Ruling: off-air without a usable fallback writes the ENDLIST-only

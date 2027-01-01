@@ -16,7 +16,7 @@ ExecStart=/home/%i/.venvs/transmitter/bin/transmitter run
 Restart=always
 RestartSec=30
 # transmitter pings after every step and every publish batch; the longest gap is one
-# show's encode (~10-20 min on hugo).
+# show's encode (~10-20 min on the playout host).
 WatchdogSec=45min
 TimeoutStartSec=2min
 StandardOutput=journal

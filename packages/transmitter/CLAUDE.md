@@ -5,7 +5,7 @@ Commands and design for `transmitter` (`packages/transmitter/`). The repo overvi
 ## Overview
 
 `transmitter` (dist `llama-transmitter`, CLI `transmitter`) is the playout
-side, reading the station root (over NFS on hugo) and never importing llama or
+side, reading the station root (over NFS on the playout host) and never importing llama or
 emcee (enforced by `test_no_llama_or_emcee_imports.py`). The stream is a
 function of the wall clock: segment N is AAC frames [441N, 441N+441) of one
 frame line whose frame 0 sits at the epoch, d = 10.24 s exactly; each show is
@@ -33,7 +33,7 @@ service runs normally succeeds (serialized, spending PUTs from the same
 budget) and exits 1 with `error: ...` only when it overlaps that step, while
 `run`'s own step just logs a warning and retries next tick.
 
-transmitter must stay Python 3.11-compatible (hugo is Debian 12: Python 3.11,
+transmitter must stay Python 3.11-compatible (the playout host is Debian 12: Python 3.11,
 ffmpeg 5.1); the Debian-12 script (Commands) is the gate for that. Design:
 `docs/superpowers/specs/2026-10-09-playout-design.md` (phases 1–3 built; the
 phase-4 player is built, see `antenna/CLAUDE.md`).
@@ -84,7 +84,7 @@ rules rejects the key: remove it from `clock.toml` before rolling back.
   Clock: `<TRANSMITTER_ROOT>/clock.toml` + `clock.last-good.toml`; edit a draft and check it with
   `schedule --clock draft.toml` first. `plan` and `render` share a non-waiting plan lock
   (`PlanLocked`). Runbook: `docs/playout-setup.md` 7.2-7.3.
-- Run (transmitter, playout on hugo — phases 1-3): `transmitter run` (service
+- Run (transmitter, playout on the playout host — phases 1-3): `transmitter run` (service
   loop: plan/render once the lead drops below `low_water_hours`, and keep
   filling until it is back at `lead_hours`; publish + prune every minute;
   `--once` runs one tick), `transmitter plan|render|publish|status`,
@@ -97,7 +97,7 @@ rules rejects the key: remove it from `clock.toml` before rolling back.
   folder; never writes, never raises). Production runs the SYSTEM unit
   `packages/transmitter/systemd/transmitter@.service` (`Type=notify`,
   `WatchdogSec=45min`, env file `/etc/transmitter/<user>.env`), so it is
-  `sudo systemctl … transmitter@<user>` with no `--user`. hugo's alerts:
+  `sudo systemctl … transmitter@<user>` with no `--user`. The playout host's alerts:
   `[alerts]` in config.toml; `SMTP_USERNAME`/`SMTP_PASSWORD`/`NTFY_TOKEN` in the
   env file; dedupe in `~/.transmitter/alerts.json`; the dead-clock check fetches
   `<site_url>/live.m3u8`. **The dead-clock check and the relay run on a daemon
@@ -113,14 +113,14 @@ rules rejects the key: remove it from `clock.toml` before rolling back.
   never gated, and two antenna raise sites (the metronome stall branch of
   `metronome-down`, `guard-unknown` after an unblock) send at once. **Relay:**
   antenna appends each invocation's sent alerts to `state/alert-relay.json` (a
-  ring of 50, stream + seq) after the email; hugo's monitor thread relays them to
+  ring of 50, stream + seq) after the email; the playout host's monitor thread relays them to
   its ntfy (cursor `~/.transmitter/alert-relay-cursor.json`, `RELAY_MAX_AGE_S` 1 h);
   the Worker sends no ntfy. State in `~/.transmitter/` (`TRANSMITTER_ROOT`); R2 keys from
   `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY`. Tests:
   `packages/transmitter/tests_transmitter/` (a package, NOT `tests/`: llama's
   test modules are top-level and emcee's are the `tests` package, so the name
   would collide); ffmpeg-dependent tests skip without ffmpeg;
-  `packages/transmitter/scripts/test-in-debian12.sh` runs them on hugo's
+  `packages/transmitter/scripts/test-in-debian12.sh` runs them on the playout host's
   Python 3.11 + ffmpeg 5.1 (needs docker). Container spike:
   `python -m transmitter.spike build|serve <dir>`.
 

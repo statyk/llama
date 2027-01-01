@@ -147,7 +147,7 @@ class Verdict(_Lax):
     show_correct_after: Annotated[Literal["yes", "no", "unsure"], _Tok]
     partial_tape: Annotated[bool, _null_to(lambda: False)] = False
     better_sibling: Annotated[str | None, BeforeValidator(_blank_to_none)] = None
-    decide: str | None = None          # what Shawn must decide, for a hold
+    decide: str | None = None          # what the operator must decide, for a hold
     rationale: str
     root_causes: Annotated[list[str], _null_to(list)] = Field(default_factory=list)
 

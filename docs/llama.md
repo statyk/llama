@@ -1,18 +1,93 @@
-# How llama works: the operator's guide
+# llama: the operator's guide
 
-This is the user-facing map of `llama` — the acquisition half of a two-tool
-system. `llama` finds, vets, researches, and packages shows, ending at
-`llama deliver`; it never writes a DJ script or touches TTS. Voicing a
-delivered package — script, speech, `broadcast.m3u` — is a **separate**
-tool, `emcee`, that runs after delivery against the station's watched
-folder; see [Voicing packages: emcee, a separate tool](#voicing-packages-emcee-a-separate-tool)
-below for the handoff, and [docs/station-brief.md](station-brief.md) for
-the full manifest contract both tools honor. This document covers what
-llama's pipeline does, what lands on disk where, the two different human
-gates and how they differ, every llama command, every review flag, and a
-troubleshooting table from "message you saw" to "what to do next." The
-design rationale lives in `docs/superpowers/specs/`; this document is about
-*operating* it.
+`llama` finds, vets, researches and packages archive.org concerts, ending at
+`llama deliver`. Writing a DJ script and voicing it is a separate tool,
+[emcee](emcee.md). This guide covers configuration, what the pipeline does, what
+lands on disk, the two human gates, every command and review flag, and a
+[troubleshooting table](#troubleshooting-message--meaning--action) from "message
+you saw" to "what to do next". Start there if a run didn't do what you expected.
+
+## Configuration
+
+llama runs without a config file. To change a default, seed a fully commented
+`~/.llama/config.toml` and edit it:
+
+    llama config init              # refuses to overwrite an existing file
+    llama config init --stdout     # print it instead
+
+The settings most people touch:
+
+    root = "/path/to/workdir"        # default ~/.llama
+    delivery_path = "/station/inbox" # where `llama deliver` copies packages
+    audio_format = "mp3"             # or "flac"
+
+    [setlistfm]
+    api_key = "..."                  # or the SETLISTFM_API_KEY env var; optional.
+                                     # Without it, set structure comes from LMA
+                                     # descriptions only
+
+    [llm.default]
+    backend = "claude_cli"           # needs the `claude` CLI on PATH
+    # backend = "openrouter"         # HTTP alternative; set OPENROUTER_API_KEY
+
+    [llm.brief]
+    # tier = "medium"                # low/medium/high, per task
+    # model = "claude-opus-4-8"      # exact pin; bypasses tiers
+
+    [llm.tiers.openrouter]
+    # medium = "deepseek/deepseek-chat-v3"  # what a tier means on a backend
+
+- **Values replace the built-in defaults; nothing merges.** Adding any
+  `[selection.tapers.<Band>]` table replaces the whole taper set (the
+  GratefulDead bonuses vanish unless restated), and any
+  `[[selection.lineage_eras]]` block replaces the built-in era list. One level
+  down, an era's `scores` map replaces the whole lineage table: an omitted class
+  (`sbd`/`matrix`/`aud`/`unknown`) scores 0.0, not its global value. The seeded
+  file writes every default out, so additive edits keep them.
+- **Deleting a seeded table or block restores its default.** To clear one, set it
+  empty, e.g. `lineage_eras = []` under `[selection]`.
+- **Model tiers:** low/medium/high are haiku/sonnet/opus on `claude_cli`, and
+  gemini-2.5-flash / claude-sonnet-5 / claude-opus-5 on `openrouter`. Most tasks
+  use medium; `interpret`, `deep_research` and `brief` use high; `vet_research`
+  uses low. If a task's output fails validation twice, the final retry runs one
+  tier up (an exact `model` pin never escalates).
+- **Backends can be mixed per task.** With `openrouter` as the default, pin
+  `[llm.deep_research] backend = "claude_cli"`: openrouter research is a single
+  web-grounded call, weaker than the CLI's multi-step research, and research
+  quality is audible on air.
+- **Recording selection ships tuned for the Grateful Dead.** Taper bonuses match
+  identifier substrings; among revisions by one taper the newest gets the full
+  bonus. `lineage_eras` replace the base scores inside a date window (early-80s
+  Dead boards are rough, so there MTX > AUD > SBD).
+- **`[pacing]`** decides what happens when an LLM usage window runs out: wait for
+  the reset, or checkpoint the run. `llama pacing` shows the meters and whether a
+  run would fit.
+- **`[[taperssection.artists]]`** allowlists an artist whose recordings are in
+  archive.org's Taper's Section, outside the Live Music Archive. None by default.
+
+## Everyday commands
+
+    llama get "GD shows 73-74 with a china>rider"
+    llama get "top 10 Grateful Dead shows of the 1980s" --auto
+    llama get "well-known folk/acoustic performer, 1960s-70s, highly rated"
+                                     # no artist named: the artist index is searched
+                                     # first, and you can prune the list
+    llama get "GD 1972" --plan       # stop after the shortlist; approve it later
+    llama status                     # every show and its state
+    llama triage                     # walk the held shows and resolve each
+    llama deliver --packaged         # ship everything that is ready
+
+Standing profiles, for segments you refill regularly:
+
+    llama profile add sunday-dead-hour "classic Grateful Dead" --count 1 --human-gate
+    llama profile add jazz "well-regarded jazz-adjacent live sets" --count 13 --artist-cap 0.25
+    llama profile add funky "funk, soul, R&B" --count 13 \
+        --artists "Galactic, Lettuce, Soulive, Dumpstaphunk"
+    llama get --profile sunday-dead-hour
+
+To keep interrupted runs moving unattended:
+
+    while true; do llama run resume --all; sleep 600; done
 
 ## The big picture
 
@@ -75,7 +150,7 @@ Everything lives under `~/.llama/` (configurable as `root` in
 
 ```
 ~/.llama/
-├── config.toml                  # optional; see README
+├── config.toml                  # optional; see Configuration
 ├── ledger.jsonl                 # broadcast history (dedup + audit)
 ├── cache/                       # archive.org responses + artist index
 ├── profiles/<name>.toml         # standing profiles
@@ -96,7 +171,7 @@ Everything lives under `~/.llama/` (configurable as `root` in
     ├── provenance.json          # which run processed it, the profile name
     │                            # (if any), winnow dossier — what `redo`
     │                            # replays from
-    ├── overrides.json           # hand-authored or `llama show`-edited, durable:
+    ├── overrides.json           # written by `fix`, `triage` and `adjudicate`, durable:
     │                            # excluded tracks, narration mode, and metadata
     │                            # corrections (venue/city/date/titles/set_breaks);
     │                            # read by gather/brief, survives every redo
@@ -122,9 +197,7 @@ Everything lives under `~/.llama/` (configurable as `root` in
 llama's package has no `dj-notes.md`, `dj-audio/`, or `broadcast.m3u` — those,
 and the manifest's `dj_notes`/`dj_audio` content, are written station-side by
 `emcee` **after** `llama deliver` copies this directory into the station's
-watched folder; see
-[Voicing packages: emcee, a separate tool](#voicing-packages-emcee-a-separate-tool)
-below.
+watched folder; see [emcee.md](emcee.md).
 
 Session ids default to `YYYY-MM-DD-<slugified-query>` for a one-off `get`
 and `YYYY-MM-DD-<profile-name>` for `get --profile`, with `-2`, `-3`, …
@@ -141,9 +214,10 @@ Three files deserve a callout:
   into the manifest's `source.profile`, which emcee later reads to pick a
   presenter), and the winnow dossier and quality assessment. It is what
   lets `llama redo` re-run a show standalone — the originating run
-  directory doesn't even need to exist anymore.
+  directory doesn't even need to exist.
 - `overrides.json` is the opposite of both: it is never written by a stage,
-  only by you (via `llama show`), and it is never derived away. It holds
+  only by `llama fix`, `llama triage` and the adjudicator (never edit it or
+  `show.json` by hand), and it is never derived away. It holds
   excluded source filenames, the narration mode (`full`/`vague`), and
   metadata corrections — `venue`, `city`, `date`, `titles` (track number →
   forced title), and `set_breaks` (track numbers a break falls after,
@@ -197,7 +271,7 @@ show's reputation *outside* the archive.
 Quality earns the slots; caps only bound dominance. The shortlist cut and
 the final auto-pick fill best-score-first with two optional bounds: while
 other artists still have candidates, no artist may hold more than a share
-of the batch (`--artist-cap` on `find`/`profile add`, default 1/3 — at
+of the batch (`--artist-cap` on `get`/`profile add`, default 1/3 — at
 most ⌈n×cap⌉ slots), and `--year-cap` does the same per year (on
 multi-artist runs, within each artist's own slots). `year_cap`
 defaults to 1.0 (off): an unranged Dead query comes back 70s-heavy if
@@ -260,8 +334,7 @@ set, and by which stage:
 | `duration mismatch on <file>` | package | Downloaded audio's real length disagrees with metadata |
 
 (emcee's own scriptwriting has its own, separate factual guard — a bad DJ
-script never holds a llama show, since llama never generates one; see
-[Voicing packages: emcee, a separate tool](#voicing-packages-emcee-a-separate-tool).)
+script never holds a llama show, since llama never generates one; see [emcee.md](emcee.md).)
 
 **Clearing gate 2.** There is deliberately no bypass anywhere else: a
 flagged show stays held until `llama fix` or `llama triage` resolves it —
@@ -270,7 +343,7 @@ flagged show stays held until `llama fix` or `llama triage` resolves it —
 table of which stage artifacts exist, the archive URL, and (if non-default)
 the current `overrides.json`, plus a hint pointing at `llama fix <show>
 --overrule` if it looks like a false alarm. From there you're choosing one
-of four resolutions, either flag-by-flag with `llama fix <show> <flags>`
+of these resolutions, either flag-by-flag with `llama fix <show> <flags>`
 (auto-runs the correct redo) or interactively with `llama triage` (walks
 every held show with an `[e]xclude / [m]etadata / [v]ague / [o]verrule /
 [s]kip / [q]uit` prompt — a hold flagged `unresolved track titles` gets a
@@ -282,6 +355,17 @@ every held show with an `[e]xclude / [m]etadata / [v]ague / [o]verrule /
 | **Suggest titles** | The hold is `unresolved track titles` specifically, and the setlist correspondence can propose titles for some of the unresolved tracks — it declines whenever the setlist cannot be pinned to the tape by tracks that already carry titles of their own, which is the common case, and a wholly untagged tape can never qualify | `llama fix <show> --suggest-titles` — renders the proposal table, then a single confirmation writes the proposed titles into `overrides.titles` at once | `[t] suggest titles` — same proposal/confirm, only offered under this flag | No — like **Correct**, a clean re-gather self-clears once every track has a resolved title and nothing else is flagged |
 | **Accept as vague** | The setlist genuinely can't be resolved, but the show is otherwise fine to air without naming songs | `llama fix <show> --narration vague` | `[v]ague` | Yes, immediately (narration mode also survives future redos) |
 | **Overrule** | The flag is a false alarm | `llama fix <show> --overrule` | `[o]verrule` | Yes, immediately |
+| **Untitled** | No track has a resolved title: an improvised set tagged `Track 01`..., or a tape with no setlist anywhere | `llama fix <show> --untitled` | `[u]` (offered only on such a show) | Yes, on confirmation |
+
+`--untitled` lists every filename first, so a tape whose filenames carry the titles is
+not thrown away unseen. On one confirmation it titles every track `Untitled (track N)`,
+sets narration to vague, puts the tape in a single set, overrules whatever flags remain
+and builds the package. It takes no other edit flag. For a show already delivered with
+placeholder tags, run `llama redo <show> --from gather`, then
+`llama fix <show> --untitled`, then `llama deliver <show>`.
+
+If the adjudicator left a proposal on a held show, `triage` also offers `[a]` to accept
+it; see `llama adjudicate` in the [command reference](#command-reference).
 
 `llama show <show> --tracks` lists the numbered track table first if you
 need the numbers for `--exclude`/`--set-breaks`/`--set-title`.
@@ -295,97 +379,11 @@ or metadata edit redoes from `gather`, a narration edit (with neither)
 redoes from `brief` (regenerating the briefing and the package too), and
 `--overrule` alone redoes from `package`.
 
-## Voicing packages: emcee, a separate tool
+## Voicing packages
 
-llama's job ends at `llama deliver`: a delivered package has audio, a
-manifest, and a neutral vetted briefing — no DJ script, no speech, no
-`broadcast.m3u`. **llama has no `voice`/`presenter` command, no `[tts]`
-config, and no `--script`/`--voice` flags anywhere** — that whole surface
-moved to a separate CLI, `emcee` (dist `llama-emcee`), installed alongside
-llama (`pip install -e packages/herder -e "packages/llama[dev]" -e
-packages/emcee`) but run independently, station-side, against the folder
-llama delivers into.
-
-emcee scans `[station] root` (its own config, distinct from llama's — see
-`emcee config init`) for delivered packages and works the ones that aren't
-yet broadcast-ready — "not broadcast-ready" *is* the work predicate, there's
-no separate queue file to fall out of sync:
-
-- `emcee run` — voice every pending package in the station in one sweep.
-- `emcee voice <package>` — script + voice + assemble one package
-  directly (`<package>` is a path, or a package name or unique substring
-  under `[station] root`; `--fresh <clip-stem>` deletes just one cached clip, e.g.
-  `set1-intro` or `99-outro`, so *that* clip re-renders — but emcee
-  re-scripts on every call, and with a real LLM the regenerated text
-  usually changes every clip's cache key too, so in practice `--fresh`
-  normally re-renders the whole show anyway, not just the named clip;
-  `--force` re-synthesizes every clip unconditionally).
-- `emcee status` — a table of every package's state (`ready` / `pending` /
-  `unsupported` for a pre-v3 manifest, which needs re-delivering from
-  llama, not upgrading in place).
-- `emcee say <text-file>` — the odd one out: ad-hoc narration of an
-  arbitrary text file to an MP3, touching no package, writing no manifest
-  and calling no LLM. It shares the station's voice and bed configuration
-  (and the same renderer the DJ clips go through), but every part of it is
-  overridable per invocation: `--clone`/`--voice`/`--presenter` for the
-  voice, `--bed`/`--bed-gain`/`--no-bed` for the bed, `--no-chunk` and
-  `--raw` for the text handling. Chunking defaults **on** here, as
-  `[tts] chunk` does, because an arbitrary text file routinely exceeds the
-  backend's per-request character cap.
-
-For each pending package, emcee writes a DJ script (its own scriptwrite LLM
-task, factually guarded against that package's manifest — persona-styled
-when a **presenter** is assigned, neutral otherwise), synthesizes it via
-TTS (hosted Mistral Voxtral by default, ElevenLabs an opt-in alternative;
-same per-segment caching, sentence-level `[tts] chunk`, and instrumental
-`[tts] bed` mixing this feature used to have when it lived in llama), and
-assembles `broadcast.m3u` — writing `dj-notes.md`, `dj-audio/`, and
-`broadcast.m3u` straight into the delivered package directory, and
-rewriting the manifest's `dj_notes`/`dj_audio` blocks (which llama left
-`null`) in place. See [docs/station-brief.md](station-brief.md) for the
-exact package contract both tools honor.
-
-**Presenters and assignment.** A **presenter** is a reusable on-air host —
-TTS voice + authored character — created with `emcee presenter add <id>
---name NAME --sex SEX (--voice ID | --voice-clone WAV) --character "..."`
-or by hand in `presenters/<id>.toml` (same shape llama's presenters used to
-have: `name`/`sex`/`character` + exactly one of `voice`/`voice_clone`, plus
-an optional `bed` override). emcee decides *which* presenter voices *which*
-package via its `[assign]` config, keyed off the llama profile name
-stamped at `manifest["source"]["profile"]` (llama's `package` stage stamps
-this on every show; a one-off `llama get` with no `--profile` stamps
-`null`, which falls through to `[assign] default`):
-
-```
-[assign]
-default = "waldo"
-
-[assign.profiles.prime-dead]
-presenter = "waldo"
-title = "The Primal Dead Hour"
-```
-
-No entry for a profile falls back to `[assign] default`'s presenter with no
-title. This is the entire handoff — llama never needs to know a presenter
-exists, and emcee never needs to know how the show was acquired.
-
-**Single-writer station, no lock.** emcee assumes exactly one `emcee run`
-(or `emcee voice`) at a time against a given station root — it takes **no
-lock**, unlike llama's flock-based workspace (see "Running several jobs at
-once" in the [README](../README.md#use)). Two llama processes can safely
-share `~/.llama/` concurrently; two `emcee run`s against the
-same station root cannot safely run at once. No single file is left
-half-written either way — every write in both tools is unique-temp-file-
-plus-atomic-rename — but an overlapping `emcee run` will find the same
-pending package twice and voice it twice: run A's `dj-notes.md` can end up
-next to run B's manifest `dj_notes` block and B's clips, leaving the
-package internally inconsistent, and it still **doubles LLM/TTS spend** for
-no benefit. Run `emcee run` from one place (a single cron entry, one
-operator), not fanned out.
-
-Full emcee usage (all flags, config, and presenter management) is in the
-project [README](../README.md#emcee-voicing-delivered-packages); this
-section only covers the llama-side handoff.
+A delivered package has audio, a manifest and a vetted briefing, but no DJ script or
+speech; llama has no presenter or TTS settings. emcee adds those on the station side:
+see [emcee.md](emcee.md), and [station-brief.md](station-brief.md) for the package format.
 
 ## Command reference
 
@@ -434,8 +432,7 @@ show reaches the per-show gate and is refused there with the reason.
 
 ### `llama get "query" [--limit N] [--auto] [--plan] [--name NAME] [--artist-cap F] [--min-score F] [--year-cap F] [--full-rationale]`
 ### `llama get --profile NAME [--auto] [--plan] [--full-rationale]`
-One verb replaces `find` + `profile run`; honest that it spends. Exactly
-one of `"query"` / `--profile` is required.
+The acquisition command; it spends LLM calls. Exactly one of `"query"` / `--profile` is required.
 
 - **Query mode** interprets the query, prunes artist-less matches
   interactively (discovery path), searches, winnows, prints the shortlist,
@@ -445,9 +442,7 @@ one of `"query"` / `--profile` is required.
   discussion above). `--full-rationale` prints each shortlisted show's
   complete selection rationale instead of the first few lines (also
   available on `run approve`/`run resume`). Query-mode-only flags error on
-  profile mode ("set these on the profile"). There is no `--script`/
-  `--voice` here — llama always writes a briefing and never a DJ script;
-  voicing is `emcee`'s job, after delivery.
+  profile mode ("set these on the profile"). 
 - **Profile mode** (`--profile NAME`) loads the profile and runs it as a new
   session, stamping its count and profile name (read from the manifest's
   `source.profile` by emcee's `[assign]` config); only `--auto`,
@@ -465,10 +460,15 @@ one of `"query"` / `--profile` is required.
 
   `--plan` composes with `--auto` (`--auto --plan` = "spend on winnow,
   never prompt, park it").
+- **Usage limits** (also on `run approve` and `run resume`): when the LLM's usage
+  window runs out, the run pauses between shows and sleeps until the reset.
+  `--no-wait` checkpoints and exits instead; `--max-wait 30h` raises the longest
+  sleep (default 6h; a longer wait checkpoints); `--no-pacing` fails the show as
+  any other error would.
 - `--name` gives the session an explicit id instead of the auto-unique
   `YYYY-MM-DD-<slug>` (mainly for tests/scripting).
-- The winnow pool now also excludes every show already in the library, not
-  just the ledger (§ [Dedup](#dedup-library--history) below).
+- Shows already in the library or the history ledger are never offered again
+  ([Dedup](#dedup-library--history)).
 
 ### `llama artists ["query"] [--limit N] [--include-junk] [--min-recordings N] [--min-downloads N] [--refresh]`
 Search the LMA artist index with a natural-language query, or with no query
@@ -495,14 +495,13 @@ line per show (`--json` always carries them).
 - **Selectors:** the shared vocabulary above (read-only class — no held
   opt-in needed; every show is shown). `--all` includes every delivered
   show instead of the recent-5 tail.
-- **`--by-run`** replaces the deleted `runs` command: one row per session —
-  id, per-state show counts, query. Exclusive with selectors/`--all`.
+- **`--by-run`** prints one row per session: id, per-state show counts,
+  query. Exclusive with selectors/`--all`.
+- **`--awaiting-fix`** selects shows marked for re-processing and not yet fixed.
 - Show rows: state, artist, date, session, held-for-review first, flags
   indented beneath; inline annotations for anything non-default
-  (`[vague, 3x-excl]`). llama's `status` has no `voiced`/`broadcast-ready`
-  concept — packaging (llama's job) and voicing (emcee's job) are now
-  reported by two separate tools; see `emcee status` for a package's
-  ready/pending state.
+  (`[vague, 3x-excl]`). Whether a delivered
+  package is voiced is `emcee status`'s to say.
 
 ### `llama show <show> [--tracks] [--json]`
 Inspect one show. **Strictly read-only — never prompts, never edits.** Use
@@ -520,15 +519,18 @@ set, title, title source, duration, filename) — the numbers `fix`'s
 `--exclude`/`--set-title`/`--set-breaks` take. `--json` emits the full
 machine-readable record (`archive_url`, `considered`, `stages`, `overrides`,
 etc.). A show that hasn't reached `gather` yet (state `selected`) still
-prints what exists instead of erroring. There is no broadcast-ready line
-here — that check moved to `emcee status`/`emcee voice`, which look at the
-*delivered* package, not the workspace show.
+prints what exists instead of erroring. 
 
 ### `llama pipeline`
 Teaching command: prints the stage flow with both gates marked, the eight
 derived `--state` values, and a redo cheat-sheet (which `fix` flag redoes
 from which stage). Static text, read-only — no config, no I/O, never
 prompts, never writes. Reach for it as a refresher any time.
+
+### `llama pacing`
+Read-only: the usage meters, the learned cost per show, how many shows fit before the
+reset, and the verdict (`would proceed`, or `would pause: <reason>`). Run it before
+starting a large run.
 
 ### `llama triage [<show>|SELECTOR]`
 The interactive resolution walkthrough — always interactive, requires a
@@ -618,7 +620,12 @@ non-held shows too — overrides are general inputs, not hold-only.
 | `--set-breaks "9,17"` / `--clear-set-breaks` | force/drop set breaks (the track numbers a break falls *after*; numbered-sets-only) | gather |
 | `--suggest-titles` | propose titles for the unresolved tracks the setlist correspondence can propose for, print the proposal table, and on confirmation write the proposed titles into `overrides.titles` at once | gather |
 | `--narration vague\|full` | set `overrides.narration`; `vague` also clears the hold | brief |
+| `--set-encore N` / `--clear-encore` | the encore begins after track N. On a multi-set show combine it with `--set-breaks`: a structure override replaces the alignment entirely, so `--set-encore` alone flattens every earlier set into set 1. Any structure override loses every segue | gather |
+| `--clear-include N\|FILE` | remove a file from `overrides.include` | gather |
+| `--recording ID` / `--clear-recording` | pin which recording to use, by archive.org identifier (`llama show` lists the candidates) | select |
+| `--untitled` | resolve a tape with no titles at all (see [the two gates](#the-two-human-gates-dont-confuse-them)); combines with no other edit flag | its own |
 | `--overrule` | clear `needs_review`/`review_flags`: "I've reviewed it, ship it" | package |
+| `--allow-download` | for a delivered show whose station copy cannot be reused: download the audio instead | (any) |
 
 `--suggest-titles` is not a plain metadata edit like the others: it builds
 its canonical setlist via `build_canonical(..., provider=None)`, which —
@@ -690,14 +697,14 @@ The single re-execution verb. `--from` is required. Three addressing forms
 1. **Single show:** `llama redo <show> --from STAGE` — drops that stage's
    artifacts and everything downstream, then re-runs the tail using
    `provenance.json` (candidate, winnow dossier) — the originating session
-   doesn't need to exist anymore. Stage ∈
+   doesn't need to exist. Stage ∈
    `select | gather | research | vet | brief | package`. A
    show without `provenance.json` errors — reprocess it via its session
    once.
 2. **Selector batch:** `llama redo SELECTOR --from STAGE` — shared
    vocabulary above, acting class (held opt-in), plan + confirm + per-show
    `FAILED <slug>: …` isolation.
-3. **Session scope (`--run`, the new home for the old whole-run force):**
+3. **Session scope (`--run`):**
    `llama redo --run <session> --from STAGE`.
    - `STAGE ∈ {search, winnow}` (valid **only** with `--run`): rebuilds the
      session's shortlist from that stage — deletes the stale downstream
@@ -705,44 +712,101 @@ The single re-execution verb. `--from` is required. Three addressing forms
      `shortlist.json` for `winnow`), then replays `get`'s processing tail
      with the session's own criteria. If the doomed shortlist carries
      approvals, confirms first ("this rebuilds the shortlist and discards
-     the approvals recorded on it"). This is the old `run --stage X --force`
-     for the whole run.
+     the approvals recorded on it"). 
    - Any show-level stage: batch-redo the session's shows — identical to
      the selector form with `--run` as the only filter.
 
-`--redo-research` (renamed from `--with-research`, which *sounded* additive
-but deletes `research.md`) also drops research when redoing from
+`--redo-research` **deletes `research.md`** and researches again when redoing from
 `select`/`gather` — kept by default otherwise (it's the expensive
 performance-level call; vet's grounding check is the safety net if a
 structural fix leaves it slightly stale). Result per show: `packaged:
-<path>` or `still held: <slug>`. There is no `--script`/`--voice` here —
-re-voicing a *delivered* package (if you want a different DJ take) is
-`emcee voice <package>`, not a llama `redo`.
+<path>` or `still held: <slug>`. 
 
-### `llama deliver <show> | SELECTOR [--dest DIR] [--yes]`
-Copies a show's `package/` into the station's watched folder
-(`delivery_path` from config, or `--dest`) and records a `delivered`
-history row.
+### `llama deliver <show> | SELECTOR [--dest DIR] [--replace-voiced] [--yes]`
+Copies a show's `package/` into the station's watched folder (`delivery_path` from
+config, or `--dest`) and records a `delivered` history row.
 
-**Requires a clean package** (packaged, file-complete, not held for
-review). None of these three legs is overridable — there is no
-`--allow-unvoiced` and no `--force`; voicing isn't llama's concern
-anymore, so it isn't part of llama's delivery gate at all (that's
-`emcee status`'s ready/pending distinction, checked station-side, after
-delivery). Held shows and shows with missing audio files must be resolved
-first — `fix`/`triage` for a hold, `redo --from package` for missing
-audio. Refusals print the failing reasons and a pointer, e.g. `refusing to
-deliver <slug>: held for review — resolve with llama triage`.
+**Requires a clean package**: packaged, file-complete, and not held for review. None
+of the three can be overridden. Resolve a hold with `fix`/`triage`, and missing audio
+with `llama redo <show> --from package`. Refusals print the reasons and a pointer,
+e.g. `refusing to deliver <slug>: held for review — resolve with llama triage`.
 
-- **Single-show form:** `llama deliver <show> ...`.
-- **Batch form:** the shared selector vocabulary. `llama deliver --packaged`
-  is the ship-everything-ready sweep; add `--profile <name>` to ship only
-  the shows a standing profile acquired (exact name, read from the show's
-  `provenance.json`; one-off `llama get "..."` shows never match). Same plan/`Proceed? [y/N]`/
-  `--yes`, same held-opt-in rule, same per-show `FAILED <slug>: …`
-  isolation.
-- `llama status --packaged` (or `llama deliver --packaged` itself, before
-  confirming) lists what's ready to deliver.
+- **A batch** takes the shared selectors. `llama deliver --packaged` ships everything
+  ready; add `--profile <name>` for the shows one standing profile acquired
+  (one-off `llama get "..."` shows never match). It prints the plan and asks
+  (`--yes` skips). `llama status --packaged` lists the same shows first.
+- **A destination emcee has already voiced is refused**, because a new copy would
+  un-voice it. **`--replace-voiced` overrides that and discards the station's DJ
+  script and audio**: the show is off the air until emcee voices it again. It takes
+  one named show only, never a selector.
+- **A failed `emcee voice --keep-script` attempt counts as unvoiced.** llama looks
+  only at `dj_audio`, which that attempt leaves empty, so a plain `llama deliver` can
+  replace the kept script without `--replace-voiced`. Finish the retry before
+  re-delivering such a show.
+- **After delivering, llama drops its own copy of the audio**, once it has verified
+  that the station holds every track at the same size in a different file. The
+  station copy is the one that airs, and archive.org is the source for a re-fetch.
+- **Re-packaging a delivered show reuses the station's audio**, so mount the station
+  folder before you `redo`, `fix`, `triage` or `reapply` one. If the station copy does not
+  match, the command refuses rather than download (`<slug>: station copy does not
+  pair: …`, `<slug>: station copy unreadable: …`). `--allow-download` on `redo`, `fix`
+  or `reapply`, for one named show, downloads what is missing.
+- **Shows awaiting a fix** are refused until they are re-processed: `refusing to
+  deliver <slug>: awaiting fix (marked …)`, followed by the command to run. Once
+  re-processed, `llama deliver --fixed` selects them. Delivery then replaces the marked
+  station copy whole, which clears the mark. If the re-processed show equals a voiced
+  station copy, `--replace-voiced` refuses; keep the voicing with `llama clear-mark`.
+
+Each package is written under the station lock. If emcee or another command holds it,
+deliver stops and says who does; see [the station lock](emcee.md#the-station-lock).
+
+### `llama clear-mark <show> [--accept-change]`
+A delivered show found to be wrong can be marked `awaiting_fix` on the station, which
+keeps it from being voiced or aired (`scripts/bulk_apply.py` writes the marks). After you re-process such a
+show, `clear-mark` removes the mark from a **voiced** station copy without
+re-delivering it, so the voicing is kept.
+
+It writes nothing unless all of this is true:
+
+- the station copy is marked and voiced (an unvoiced one is re-delivered instead);
+- the show was re-processed after it was marked, is not held, and the library package
+  is the one that processing built;
+- library and station agree on recording, venue, city, date, track list, titles, set
+  labels, segues and set breaks;
+- no emcee is running.
+
+`--accept-change` clears it despite a difference, when you judge the difference
+cosmetic: the station copy airs as it is. Afterwards the library audio is dropped as
+after a delivery, except that a different track list keeps it.
+
+### `llama adjudicate [<show>... | SELECTOR] [--dry-run] [--force] [--accept [--yes]] [--no-pacing]`
+Judges held shows with one LLM call each (every held show by default). A verdict that
+passes a fixed policy gate is applied and the show re-processed, and undone if the
+re-check fails. Anything else is stored as a proposal in `<show>/adjudication.json`.
+
+- `llama get`, `run approve`, `run resume` and `redo` already do this for a show that
+  ends held. Turn it off with `--no-adjudicate`, or `[adjudicate] enabled = false`.
+- `--dry-run` records verdicts and gate outcomes and applies nothing. It still makes
+  the LLM calls.
+- `--accept <show>` applies the stored proposal after asking (`--yes` skips the
+  question); `llama triage` offers the same as `[a]`. Changes of date, untitled tapes,
+  vague narration, removals and re-research are only ever proposed, never applied by
+  themselves.
+- A show is judged again only when its state changes, or with `--force`.
+- It pauses for usage limits like `reapply`; re-run the same command to continue.
+
+### `llama audio-prepass --out DIR [--slug S ...] [--arm FILE] [--from-skips FILE]`
+Preparation for a bulk clean-up of junk-titled tracks, not an everyday command. It
+classifies each junk-titled track as music or not and caches the verdict, so a later
+replay does not have to. It uses the station's audio when that matches the library,
+else downloads from archive.org. It writes only `<show>/audio-check.json` and
+`DIR/summary.json`, and a re-run skips verdicts that are current.
+
+- `--arm` also checks the drops listed in a replay arm; `--from-skips` the files a
+  `reapply` skipped as `unchecked drop`.
+- Run it **before** making the replay arm: a verdict written afterwards changes the
+  show's inputs, and `reapply` skips it (`skipped: inputs changed`).
+- It exits 3, writing nothing, when the classifier cannot load.
 
 ### `llama rm <show> | SELECTOR [--forget | --suppress] [--yes]`
 Deletes `shows/<slug>/` — the one irreversible local operation, so it
@@ -800,8 +864,7 @@ repeatable). `--json` rows carry `next` as the full command
 **A run that lost shows ends `incomplete`, not `complete`**, so it stays on
 this list until a `llama run resume` finishes cleanly. Per-show failures
 (usage limit, dropped connection, archive.org error) never abort a run —
-each is caught, the rest of the shortlist still processes — but they are
-now recorded rather than only printed, and listed one per line beneath the
+each is caught, the rest of the shortlist still processes — and is recorded, one per line, beneath the
 session:
 
 ```
@@ -817,9 +880,8 @@ lost this way are not gone: they sit in the library at whatever stage they
 reached (usually `gathered`), and `llama redo --state gathered --from
 research` picks up every one of them.
 
-The `usage limit reached` row above is now the **`--no-pacing`** picture.
-With pacing on (the default), that same refusal no longer becomes a
-per-show failure at all: the run pauses at the show boundary instead, the
+The `usage limit reached` rows above are what **`--no-pacing`** gives.
+With pacing on (the default), the run pauses at the show boundary instead, the
 session state becomes `paused` rather than `incomplete`, and the marker
 carries a `resume_after` instant (the reset the refusal named, or a
 default wait when it named none) instead of a failure line. `llama run
@@ -834,11 +896,17 @@ llama run resume <session-id>`. The shortlist approval **persists**
 (winnow is non-deterministic — a deferred approval must approve the exact
 list shown).
 
-### `llama run resume <session> [--auto/--interactive] [--full-rationale]`
+### `llama run resume <session> | --all [--auto/--interactive] [--full-rationale]`
 Resume a crashed or incomplete session from its artifacts — stages skip
 work already done. To force a stage re-run (run-wide or per-show), use
-`llama redo --run` instead; there's no `--stage`/`--force` here anymore.
-Defaults to `--auto` (no prompts).
+`llama redo --run`. Defaults to `--auto` (no prompts).
+
+`--all` makes one unattended pass over every run that is safe to resume, oldest
+first: paused past its reset, or incomplete from a download or archive failure or a
+crash. It defaults to `--no-wait` and stops at the first usage pause. A run another
+process is working shows as `running` in `run list`. A run that failed any other
+way, was started without `--auto`, or is human-gated waits for an explicit
+`llama run resume <id>`.
 
 ### `llama run rm <session> [--yes]`
 Discard a session directory (`runs/<id>/`, after a y/N confirmation showing
@@ -858,10 +926,8 @@ fail immediately), and every run of the profile adds them to what the LLM matche
 only those artists, no LLM matching, no prune prompt. `--exclude "A, B"`
 drops artists from every run's roster, and `--similar` also searches
 artists like the pins. Change any of it later with `profile artists`.
-There is no `--presenter`/`--title`/`--no-script` here — a profile has no
-opinion about voicing; a llama profile's *name* is all emcee needs (its
-`[assign]` config maps that name to a presenter and on-air title, see
-[Voicing packages](#voicing-packages-emcee-a-separate-tool) above).
+A profile's *name* is all emcee needs to choose its presenter and on-air title; see
+[Assigning presenters to profiles](emcee.md#assigning-presenters-to-profiles).
 
 ### `llama profile list`
 One line per profile: name, count, query (truncated).
@@ -891,16 +957,9 @@ matcher, no prune prompt) and `--open` turns that off; `--similar` (with
 Options apply in a fixed order, are validated once and saved once; a
 refusal writes nothing. Comments in the profile file are not preserved.
 
-There is no `llama presenter` command — presenters, and the config that
-assigns them, are entirely emcee's: `emcee presenter add/list/show/remove`
-manages `presenters/<id>.toml`, station-side. See
-[Voicing packages: emcee, a separate tool](#voicing-packages-emcee-a-separate-tool)
-above.
-
 ### `llama history list [--log] [--json]`
 Dispositions for shows no longer on disk — the library covers what's on
-disk. Renamed from `ledger`; `add`/`remove` are gone (`suppress` covers
-reject, `unsuppress`/`rm --forget` cover removal). Default: one row per
+disk.  Default: one row per
 performance, its latest disposition:
 
 ```
@@ -916,9 +975,7 @@ corresponding rows.
 A performance is excluded from future `get`s if it's **in the library**
 (any show currently on disk, in any state — held, mid-pipeline, packaged,
 delivered) **or** it has a `played`/`delivered`/`rejected` row in the
-history ledger. This closes a gap the old ledger-only check had: a held
-show (no ledger row until it clears both gates) used to re-surface in every
-future run. `redo`/`fix`/`triage`/`deliver`/`rm` don't run winnow,
+history ledger. `redo`/`fix`/`triage`/`deliver`/`rm` don't run winnow,
 so none of them are affected — only `get` and a `redo --run --from
 search|winnow` re-winnow. Gone from *both* the library and the ledger (the
 `rm` default for a held show) is genuinely re-eligible — that's deliberate.
@@ -933,12 +990,8 @@ worklist; `llama deliver <show>` each one (or `llama deliver --packaged` to
 ship the whole worklist at once).
 
 **What's actually ready to go on air right now?**
-`llama status --packaged` only means `package/manifest.json` exists in
-llama's workspace — llama has no broadcast-ready concept anymore (voicing
-moved to emcee, so llama's delivery gate doesn't ask about it). Once a
-package is delivered, `emcee status` answers the airable question
-station-side: `ready` (scripted, voiced, has `broadcast.m3u`) vs.
-`pending`.
+`emcee status`: `ready` means scripted, voiced and playable. `llama status
+--packaged` only means a package is built and not yet delivered.
 
 **Clear my overnight holds.**
 `llama triage` — walks every held show one at a time with the interactive
@@ -950,7 +1003,7 @@ prompt (`[e]xclude tracks / [m]etadata / [v]ague / [o]verrule / [s]kip /
 `llama show <show>` to read the flags (strictly read-only). If a flag is a
 false alarm, `llama fix <show> --overrule`. If it's real (e.g. unresolved
 titles), fix the cause with the matching `llama fix` flag (it auto-runs the
-redo) — see the three resolutions in
+redo) — see the resolutions in
 [Clearing gate 2](#the-two-human-gates-dont-confuse-them) above, or drive
 it interactively with `llama triage`.
 
@@ -999,18 +1052,8 @@ you want it redone too.
 `llama redo <show> --from research` — this also deletes `vetting.json`,
 so the new research gets re-vetted.
 
-**I want to voice a delivered-but-silent package, or give it a new host.**
-None of this is llama's job anymore — once `llama deliver` hands a package
-off, voicing it is `emcee`'s: `emcee run` sweeps every not-yet-voiced
-package in the station; `emcee voice <package>` does one directly
-(`--fresh <clip-stem>` re-rolls just one clip *in principle* — in
-practice emcee re-scripts every call, and a real LLM's regenerated text
-usually invalidates every clip's cache, so expect the whole show to
-re-render, not just the named clip). Presenters
-(`emcee presenter add/list/show/remove`) and the profile→presenter mapping
-(`[assign]` in emcee's own config) live entirely station-side — see
-[Voicing packages: emcee, a separate tool](#voicing-packages-emcee-a-separate-tool)
-above for the full handoff.
+**I want to voice a delivered package, or give it a new host.**
+That is emcee's job: see [Voicing](emcee.md#voicing).
 
 **Change a profile's artist roster.**
 `llama profile artists funky --add Soulive --exclude Phish` pins and
@@ -1034,6 +1077,84 @@ and drops the shortlist with it.
 `llama run list` to see what's awaiting attention; `llama run rm <session>`
 discards the session directory (shows it already processed live on in
 `shows/`, untouched).
+
+## Exploring artists
+
+    llama artists "jangly 80s college rock"     # natural-language search, with stats
+    llama artists                               # deepest catalogs, no LLM call
+    llama artists --include-junk "obscure tape scene"    # include the long tail
+    llama artists --refresh                     # force an index rebuild
+
+The first call builds a local artist index (one collections request plus about 30
+scrape pages over all LMA items, roughly a minute). It refreshes itself after 30
+days. Small collections are hidden unless they clear the `[artists]` thresholds in
+config (defaults: 25 recordings or 50,000 downloads); `--min-recordings`,
+`--min-downloads` and `--include-junk` override them for one call.
+
+## Re-checking held shows
+
+After an upgrade that narrows a guard, many held shows may no longer deserve their
+hold. Two tools re-check them without spending LLM calls on guesswork.
+
+**The replay harness**, `scripts/replay_holds.py`, needs a source checkout. It is
+read-only against `~/.llama`: it recomputes every held show's flags offline, from
+the stored files and the archive.org cache, under the code of the tree you run it
+from. Use that tree's own interpreter, and keep the output outside the library:
+
+    ./.venv/bin/python scripts/replay_holds.py run --out ~/.llama-harness/base.json
+    ./.venv/bin/python scripts/replay_holds.py compare ~/.llama-harness/base.json \
+        ~/.llama-harness/cand.json --out ~/.llama-harness/cmp
+
+Make `base.json` from the old code and `cand.json` from the new. `compare` writes
+reports (`summary.txt`, a hand-check sample, closest calls, title and structure
+changes, packaged or delivered shows a redo would change, and
+`narration_candidates.html`) and three lists for `reapply`: `predicted_list.json`,
+`structure_changed_list.json` and a 10-show `pilot_list.json`. A show that would
+need any other LLM call is listed as needs-LLM and left alone.
+
+**`llama reapply`** re-processes shows in place with the harness's own
+computation. It reuses a stored briefing when that still holds (otherwise one
+fresh brief, its only LLM work: up to two attempts), downloads missing audio, and
+writes `show.json` last, so an interrupted show is still held and a re-run finishes
+it. It never delivers: a delivered show that clears prints
+`re-deliver with: llama deliver <name>`.
+
+    llama reapply <show>...                                   # named shows
+    llama reapply --from-list predicted_list.json --dry-run   # first: writes nothing
+    llama reapply --from-list pilot_list.json                 # then a 10-show pilot
+    llama reapply --from-list predicted_list.json             # then the rest
+
+1. Always dry-run first and read the summary: fresh briefs, downloads and their
+   size.
+2. Run the pilot, and compare each show's outcome and cost with the prediction.
+   Only then run the full list.
+3. Re-running the same list resumes where it stopped. A usage-limit pause prints
+   the command to continue.
+4. Afterwards re-run the harness. Any difference on a predicted clear is a defect.
+
+A list is accepted only from the same commit and config that wrote it, and a show
+edited since the harness ran is skipped.
+
+| Option | Effect |
+|---|---|
+| `--allow-structure-change` | Also apply shows whose replay changes sets, segues or breaks (otherwise `skipped: structure changed`, retryable). Use it with `structure_changed_list.json` only after hand-checking each row |
+| `--with-gather-llm` | Also re-process shows whose replay needs gather's own LLM calls (otherwise reported `needs-llm` and left untouched). Never research; a dry run never makes the calls |
+| `--allow-download` | One named delivered show only: download audio when the station copy cannot be reused |
+| `--seven-day-ceiling PCT` | List only: pause when the weekly meter passes this |
+| `--stop-at-points N` | List only: stop once the 5-hour meter has moved N points in one window |
+
+Outcomes worth knowing: `label-only` and `unchanged` mean nothing on air changes
+(only `show.json` is written); `skipped: re-selection` means the replay would pick
+another recording, which `reapply` never does: use `llama redo <show> --from select`.
+
+## Running several jobs at once
+
+Several `llama` processes can safely share one `~/.llama/` on one machine: start a
+few `llama get` or profile runs in parallel, or fan them out from cron. If two runs
+pick the same performance, one builds it and the others wait and reuse the result;
+runs never wait for each other on shows they don't share. The workspace must be on
+a local filesystem; a network-shared workspace is not supported. (`emcee run` is
+different: one at a time per station. See [emcee.md](emcee.md#the-station-lock).)
 
 ## Troubleshooting: message → meaning → action
 

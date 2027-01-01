@@ -581,7 +581,7 @@ def test_status_shows_the_cloud_state_and_active_alerts(tmp_path):
     }
     lines = service.status_lines(st.cfg, NOW, cloud=docs.get)
     text = "\n".join(lines)
-    assert "alerts     hugo: dead-clock" in lines           # the 1970 publish event has gone stale
+    assert "alerts     host: dead-clock" in lines           # the 1970 publish event has gone stale
     assert "guard      TRIPPED (blind)" in text and "reading    failing since 2026-10-20T00:00:00.000Z" in text
     assert "killswitch enabled" in text
     assert "offair     ON since 2026-10-20T05:00:00.000Z (objection)" in text
@@ -621,7 +621,7 @@ def test_status_survives_a_corrupt_local_alerts_file(tmp_path, raw):
     st = _with_epoch(make_station(tmp_path)[0])
     (st.ws.root / "alerts.json").write_bytes(raw)
     lines = service.status_lines(st.cfg, NOW, cloud=_reader({}))
-    assert f"alerts     hugo: unreadable ({st.ws.alerts_path})" in lines
+    assert f"alerts     host: unreadable ({st.ws.alerts_path})" in lines
     assert any(line.startswith("fallback") for line in lines) and "alerts     cloud: none" in lines
 
 

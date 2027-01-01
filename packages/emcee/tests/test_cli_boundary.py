@@ -15,6 +15,62 @@ def test_help_runs():
     assert "Voice llama show packages" in result.output
 
 
+def _command_paths(group, prefix=()):
+    for name, cmd in group.commands.items():
+        yield prefix + (name,)
+        if hasattr(cmd, "commands"):
+            yield from _command_paths(cmd, prefix + (name,))
+
+
+def test_every_command_help_renders():
+    # rich parses help text as markup, so an unescaped `[tts]` is dropped and a
+    # literal `[/x]` crashes `--help` with a MarkupError.
+    for path in _command_paths(get_command(app)):
+        result = runner.invoke(app, [*path, "--help"])
+        assert result.exit_code == 0, (path, result.output, result.exception)
+
+
+def test_help_text_stays_short():
+    import typer
+
+    def walk(cmd, path=()):
+        yield path, cmd
+        for name, sub in getattr(cmd, "commands", {}).items():
+            yield from walk(sub, path + (name,))
+
+    long = []
+    for path, cmd in walk(typer.main.get_command(app)):
+        if (n := len((cmd.help or "").split())) > 80:
+            long.append((path, n))
+        for p in cmd.params:
+            if (n := len((getattr(p, "help", None) or "").split())) > 20:
+                long.append((path, p.name, n))
+        if "docs/" in (cmd.help or ""):
+            assert "https://github.com/statyk/llama/blob/main/docs/" in cmd.help, path
+    assert long == []
+
+
+def test_help_keeps_bracketed_names():
+    # rich drops an unescaped `[tts]` from the rendered text without an error.
+    import re
+
+    import typer
+
+    def walk(cmd, path=()):
+        yield path, cmd
+        for name, sub in getattr(cmd, "commands", {}).items():
+            yield from walk(sub, path + (name,))
+
+    eaten = []
+    for path, cmd in walk(typer.main.get_command(app)):
+        texts = [cmd.help or "", *(getattr(p, "help", None) or "" for p in cmd.params)]
+        names = {n for t in texts for n in re.findall(r"\[[^\]\s]+\]", t.replace("\\[", "["))}
+        out = runner.invoke(app, [*path, "--help"],
+                            env={"COLUMNS": "400", "TERMINAL_WIDTH": "400"}).output
+        eaten += [(path, n) for n in sorted(names) if n not in out]
+    assert eaten == []
+
+
 def test_ordered_panel_group_lists_commands_in_declared_order():
     """Direct coverage of `OrderedPanelGroup`/`_COMMAND_ORDER` -- deferred
     from Task 1, when ordering was unassertable because no real commands

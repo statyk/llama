@@ -379,7 +379,7 @@ backend = "claude_cli"
 # api_key = "..."            # ELEVENLABS_API_KEY env wins
 # model = "eleven_multilingual_v2"
 
-# Local TTS through mlx-audio's server on this Mac (see the README runbook).
+# Local TTS through mlx-audio's server on a Mac (see docs/local-tts.md).
 # A presenter opts in with tts = "mlx_audio"; the house voice only with
 # [tts] backend = "mlx_audio" -- and then every presenter must pin `tts`.
 # [tts.mlx_audio]

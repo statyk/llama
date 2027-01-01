@@ -41,7 +41,7 @@ hold-back:** live playlists list `PLAYLIST_WINDOW` 16 segments, ending
 `PLAYLIST_LOOKAHEAD` 12 past the one airing, with `EXT-X-START` and
 `EXT-X-SERVER-CONTROL:HOLD-BACK` at 122.88 s (`PLAYLIST_HOLD_BACK` 12), so
 players sit at the wall clock with ~123 s of runway against a late cron fire.
-Keep lookahead = hold-back (hugo's dead-clock check dates the playlist by its
+Keep lookahead = hold-back (the playout host's dead-clock check dates the playlist by its
 own hold-back); a lookahead alone adds no runway. Phase-2 SDD record:
 `docs/superpowers/2026-10-12-playout-phase2-sdd/`.
 

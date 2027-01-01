@@ -589,31 +589,26 @@ def run(
         help="Override \\[station] root for this invocation"),
     profile: list[str] = typer.Option(
         [], "--profile",
-        help="Only packages whose effective profile is this (exact match; a move or "
-             "artist rule counts); repeatable"),
+        help="Only packages with this effective profile (after moves and artist rules); repeatable"),
     assigned: bool = typer.Option(
         False, "--assigned",
-        help="Only packages whose effective profile has its own \\[assign.profiles] "
-             "entry (skip those that would fall to the default or house voice)"),
+        help="Only packages whose effective profile has its own \\[assign.profiles] entry"),
     dry_run: bool = typer.Option(
         False, "--dry-run",
-        help="List what would be voiced, and with which presenter, then the plan; no LLM, "
-             "TTS, or writes (--force is ignored, except for the --keep-script clip count); never asks"),
+        help="List what would be voiced, by whom, and the plan; never asks, spends or writes"),
     yes: bool = typer.Option(
         False, "--yes", "-y",
         help="Voice without asking (the plan is still printed)"),
     keep_script: bool = typer.Option(
         False, "--keep-script",
-        help="Re-voice one presenter's packages from their existing scripts (needs "
-             "--presenter): no scriptwriting LLM call. Stops after 3 consecutive failures"),
+        help="Re-voice one presenter's shows from their existing scripts (needs --presenter); stops after 3 consecutive failures"),
     presenter: str = typer.Option(
         None, "--presenter",
         help="With --keep-script: the presenter id whose packages to re-voice "
              "(case-insensitive)"),
     drifted: bool = typer.Option(
         False, "--drifted",
-        help="With --keep-script: only packages whose recorded TTS differs from today's "
-             "(no record counts as drifted; backend, model or sampling)"),
+        help="With --keep-script: only shows whose recorded TTS differs from today's (no record counts)"),
     sample: int = typer.Option(
         None, "--sample", min=1,
         help="Voice a random N of what would be voiced (drawn after every filter and "
@@ -622,79 +617,14 @@ def run(
         None, "--seed",
         help="With --sample: reproduce a sample (same seed, same station = same packages)"),
 ):
-    """Voice every pending package in the station, after a plan and a yes.
+    """Voice every pending package in the station folder.
 
-    Scans `\\[station] root` (or `--station-root`) once, with config and
-    `moves.json` loaded once. Before any LLM or TTS call it prints a plan on
-    stderr -- packages to voice (new / re-voice by reason / repair), the
-    exact clip count, and which presenter and TTS backend voice them -- and
-    asks `Proceed? [y/N]`. `--yes` skips the question. With no terminal and
-    no `--yes` it prints the plan and refuses (exit 1). After a yes it
-    voices exactly the planned packages, from the same scan.
+    Prints a plan and asks before any LLM or TTS call. Run only one `emcee run`
+    at a time per station. A re-voice that fails leaves that show off the air
+    until a retry succeeds. With --keep-script --presenter ID it re-voices that
+    presenter's shows from their existing scripts instead.
 
-    A pending package with missing track audio is skipped, whatever else is
-    wrong with it (`skip <slug>: N audio file(s) missing; re-deliver from
-    llama`): voicing cannot fix it. So is a failed `emcee voice --keep-script`
-    attempt (`skip <slug>: kept script awaiting retry (...)`): a sweep would
-    replace the script it kept. "unsupported" (pre-v3) packages are
-    reported and never modified. A package whose recorded move targets a
-    profile with no `\\[assign.profiles]` entry is an error row and is never
-    voiced, even when it is otherwise ready. Per-package failures are
-    printed as `error: <slug>: <message>` and do not stop the batch.
-
-    Each package is voiced under the station lock (`emcee.station_lock`,
-    `<delivered>/.lma-station.lock`), taken just before its manifest re-read
-    and released after its last write, never across the `Proceed?` question.
-    A lock held by another writer stops the run at that package: `error:
-    <slug>: the station is locked ...` with the holder, then `not attempted:
-    <that and the remaining slugs>`, exit 1. `--dry-run` takes no lock.
-
-    When any planned package is voiced on the local mlx-audio server (mlx TTS,
-    or STT verification), `run` also takes the server lock
-    (`<emcee root>/mlx-audio.lock`), once: after the `Proceed?` answer (or
-    `--yes`), before the first package, and held to the end of the run, LLM
-    scripting time included, so no other client loads a model between
-    packages (a scheduled `emcee pieces` skips meanwhile and catches up on its
-    next schedule). Another holder aborts the run before any package: `error:
-    the mlx-audio server is in use by <holder>; try again when it finishes`,
-    exit 1. Before the first mlx package, and again at each switch to a
-    different TTS model, every other loaded model is unloaded; a server error
-    there stops the run like a station lock (`error: <slug>: could not free the
-    mlx-audio server before use: ...`, `not attempted: ...`, exit 1; packages
-    already voiced keep their audio), and never counts toward the
-    consecutive-failure stop. At the end, success or failure, the models the
-    run used are unloaded (best effort; a failure only warns) and the lock is
-    released. `--dry-run` and a declined run never take it.
-
-    `--profile NAME` (repeatable) and `--assigned` select by the EFFECTIVE
-    profile (a recorded move, else an `\\[assign.artists]` rule, else the
-    llama profile). `--dry-run` prints `would voice: <slug>  <profile>
-    <presenter>` rows, then the plan, and never asks or writes.
-
-    Exits 1 whenever an error row was printed (proceeded, declined, or
-    nothing to voice); otherwise a decline or nothing to voice exits 0.
-
-    `--keep-script --presenter ID [--drifted]` replaces the sweep with a batch
-    form of `emcee voice --keep-script`: every package with a script whose
-    presenter resolves to ID, ready or pending (a failed keep-script attempt
-    included), is re-voiced from that script. The plan shows one `kept script`
-    group and `N of M clips will re-render` (all of them under `--force`). A
-    READY package with 0 clips to render is skipped untouched (`skip <slug>:
-    every clip is already current`; no clear, no rewrite) unless `--force`;
-    pending packages and the failed-attempt state are never skipped on that
-    count: they have no usable `dj_audio`, so the run finishes them.
-    `--drifted` keeps those whose recorded TTS differs from today's, as
-    `emcee status --drifted` compares (a voiced block with no record counts, as
-    does a null `dj_audio`). A recorded presenter other than ID is skipped
-    (`script was written for <id>`). The clear nulls `dj_audio` on shows that
-    may be airing, so the batch stops after 3 consecutive failures.
-
-    `--sample N [--seed S]` voices a random N of the packages that would be
-    voiced, drawn last (after every filter and skip, and after `--keep-script`'s
-    all-current skip); the plan opens with `sampled N of M to voice (seed S)`.
-    Without `--seed` one is drawn and printed. Each package ranks by
-    sha256(seed:slug), so a station change moves only the packages it touches
-    and a `--dry-run` and a `--yes` with the same seed pick the same ones.
+    Details: https://github.com/statyk/llama/blob/main/docs/emcee.md
     """
     if keep_script and presenter is None:
         _usage("--keep-script needs --presenter")
@@ -922,75 +852,23 @@ def voice_cmd(
                   "under \\[station] root"),
     fresh: list[str] = typer.Option(
         [], "--fresh",
-        help="Re-roll (re-synthesize) just these DJ-clip stems, e.g. set1-intro "
-             "or 99-outro; repeatable. Deletes the cached clip (after the TTS preflight passes) so "
-             "reprocessing re-renders it. To re-roll ONLY the named clips, add "
-             "--keep-script; without it emcee re-scripts first, and a new "
-             "script changes the other clips' cache keys too. "
-             "CAVEAT (unlike llama, which stamps and replays a provenance "
-             "voice): without --keep-script a re-voice always resolves the "
-             "voice fresh from config + presenter assignment (no stamp), so if "
-             "the configured voice changed since the last render, that alone "
-             "also invalidates every clip's cache key."),
+        help="Re-render this clip, e.g. set1-intro or 99-outro; repeatable. Add --keep-script to render only the named clips"),
     keep_script: bool = typer.Option(
         False, "--keep-script",
-        help="Re-voice from the package's existing script: no scriptwriting LLM call (a "
-             "content-filter repair can still make one). Refuses a script written for another "
-             "presenter. Alone, cache keys compare as usual, so every clip may re-render; with "
-             "--fresh only the named clips render and every other clip on disk is kept. A failed "
-             "attempt keeps the script; re-run with --keep-script to retry."),
+        help="Re-voice from the existing script. Refuses a script written for another presenter; also retries a failed attempt"),
     force: bool = typer.Option(False, "--force",
                                help="Re-synthesize every DJ clip even if cached"),
     station_root: Path = typer.Option(
         None, "--station-root",
         help="Override \\[station] root for resolving a package name"),
 ):
-    """Script + voice + broadcast-assemble ONE delivered package.
+    """Write a script, voice it and assemble the broadcast playlist for one package.
 
-    `package` is a package directory, or a package's name or unique
-    substring under `\\[station] root` (`--station-root` overrides it); an
-    existing directory path always wins -- use `emcee run` to process a
-    whole station. Re-processing an already-"ready" package
-    clears its `dj_notes`/`dj_audio` manifest blocks (once presenter/voice
-    resolution AND the TTS preflight have succeeded) before reprocessing, so a
-    mid-pipeline failure degrades it to "pending" -- self-consistent with
-    `station.readiness` -- instead of leaving it stale-"ready" while
-    `dj-notes.md` already holds an unrecorded new script; a clean run
-    overwrites both blocks again as its own success marker. One
-    consequence: a package that was previously broadcast-ready and fails a
-    re-voice partway through goes back to NOT broadcast-ready until a
-    later `voice`/`run` call on it succeeds -- there is no automatic
-    rollback to the prior (working) script/audio.
+    Re-voicing a ready package clears its old voicing first. If it then fails, the
+    show is off the air until a later `voice` or `run` succeeds; the old audio is
+    not restored.
 
-    `--keep-script` voices the manifest's existing `dj_notes` instead of
-    writing a new script. Its clear nulls only `dj_audio`, so a failed
-    attempt leaves the package pending WITH its script (`emcee status` says
-    `kept script`, `emcee run` skips it) and `--keep-script` retries it, with
-    no `--fresh` needed: the kept takes were recorded before the first render.
-    `--force` with `--fresh` and `--keep-script` together is a usage error.
-
-    Per-package failures -- including a structurally invalid manifest (e.g.
-    a track missing its filename, or a briefing block missing entirely),
-    since emcee validates no manifest model -- are caught broadly and
-    printed as `error: <slug>: <message>` plus any indented detail lines,
-    matching `emcee run`, instead of a raw traceback. Exits 1 on failure.
-
-    The processing runs under the station lock in the package directory's
-    absolute parent (the delivered folder); a lock held by another writer is
-    such a failure (`error: <slug>: the station is locked ...`, the holder),
-    and nothing is touched.
-
-    A package voiced on the local mlx-audio server (mlx TTS, or STT
-    verification) also takes the server lock (`<emcee root>/mlx-audio.lock`)
-    after resolution and the keep-script and awaiting-fix refusals, and before
-    the preflight; another holder refuses it (`error: <slug>: the mlx-audio
-    server is in use by <holder>; try again when it finishes`, exit 1,
-    nothing touched). Under the lock, every loaded model but the ones this
-    package uses is unloaded before the preflight (a server error there fails
-    the same way: `could not free the mlx-audio server before use`); on exit,
-    success or failure, the models it used are unloaded (`[tts.mlx_audio]
-    unload_after`; a failure only warns) and the lock is released. A hosted
-    voice never touches the server or the lock.
+    Details: https://github.com/statyk/llama/blob/main/docs/emcee.md
     """
     if force and fresh and keep_script:
         _usage("--force with --fresh and --keep-script: --fresh here means only the named "
@@ -1046,27 +924,23 @@ def say_cmd(
              "preset voice"),
     clone_text: str = typer.Option(
         None, "--clone-text",
-        help="Transcript of the --clone clip; required when the backend (the house "
-             "one, or --tts) is mlx_audio, ignored otherwise"),
+        help="Word-for-word transcript of the --clone clip; required on mlx_audio, ignored elsewhere"),
     voice: str = typer.Option(
-        None, "--voice", help="Preset voice name, instead of the house [tts] voice"),
+        None, "--voice", help="Preset voice name, instead of the house \\[tts] voice"),
     presenter: str = typer.Option(
         None, "--presenter",
         help="Read in this presenter's voice (and its bed), as a voiced package would"),
     bed: Path = typer.Option(
         None, "--bed",
-        help="Instrumental bed WAV (24kHz mono 16-bit) mixed under the voice; "
-             "overrides the presenter's bed and [tts] bed"),
+        help="Instrumental bed WAV (24kHz mono 16-bit), instead of the presenter's or \\[tts] bed"),
     no_bed: bool = typer.Option(
-        False, "--no-bed", help="Read dry: suppress the presenter's bed and [tts] bed"),
+        False, "--no-bed", help="Read dry: no presenter bed or \\[tts] bed"),
     bed_gain: float = typer.Option(
         None, "--bed-gain",
-        help="Bed loudness under the voice in dB (negative = quieter); "
-             "default [tts] bed_gain_db"),
+        help="Bed loudness under the voice in dB (negative = quieter); default \\[tts] bed_gain_db"),
     chunk: bool = typer.Option(
         True, "--chunk/--no-chunk",
-        help="Synthesize in paragraph-packed chunks (up to \\[tts] chunk_chars) and "
-             "concatenate (default), rather than one call for the whole passage"),
+        help="Synthesize in paragraph-sized chunks (default), or the whole text in one call"),
     raw: bool = typer.Option(
         False, "--raw",
         help="Speak the text verbatim: skip symbol expansion and the "
@@ -1077,8 +951,7 @@ def say_cmd(
              "presenter's/house backend (this render only)"),
     tts_model: str = typer.Option(
         None, "--tts-model",
-        help="mlx_audio model for this render (needs --tts mlx_audio); default the "
-             "presenter's tts_model, else [tts.mlx_audio] model"),
+        help="mlx_audio model for this render (needs --tts mlx_audio); default the presenter's, else \\[tts.mlx_audio] model"),
     temperature: float = typer.Option(
         None, "--temperature", help="Sampling temperature; this render only; mlx_audio"),
     top_p: float = typer.Option(
@@ -1086,48 +959,12 @@ def say_cmd(
     top_k: int = typer.Option(
         None, "--top-k", help="Sampling top-k; this render only; mlx_audio"),
 ):
-    """Voice an arbitrary text file to an MP3 -- no package, no script, no LLM.
+    """Read a text file aloud to an MP3. No package, no script, no LLM.
 
-    The ad-hoc counterpart to `emcee voice`: `say` never touches a delivered
-    package, writes no manifest, and calls no language model -- it is purely
-    text in, speech out, so it works on a station whose `[llm]` backend is
-    absent or unconfigured.
+    The voice is --clone, --voice or --presenter; with none of them, the house
+    \\[tts] voice. The bed is the presenter's, else \\[tts] bed.
 
-    VOICE: at most one of `--clone`, `--voice` and `--presenter`; with none of
-    them the house `[tts] voice`/`voice_clone` reads it, including its
-    `[tts] voice_clone_text`. `--clone-text` is the `--clone` clip's
-    transcript, required when the backend (the house one, or `--tts`) is
-    mlx_audio (which is clone-only, so `--voice` is refused there); `--presenter` resolves exactly
-    as in `emcee run`, pin included.
-
-    BED: resolved exactly as a voiced package's is (the presenter's own bed,
-    else `[tts] bed`), with `--bed` overriding the file, `--bed-gain` the
-    loudness, and `--no-bed` suppressing it outright. As elsewhere, a bed must
-    be a 24kHz mono 16-bit WAV matching the voice audio, and a bedded clip is
-    re-encoded via lameenc rather than shipping the provider's own MP3.
-
-    CHUNKING defaults ON, as `[tts] chunk` does for DJ clips: an arbitrary text
-    file routinely exceeds the backend's per-request character cap, which a
-    single whole-passage call cannot survive. `--no-chunk` restores the single
-    call for short passages. Chunks follow the text's paragraphs up to
-    `\\[tts] chunk_chars` and never end inside a sentence; exact-silence gaps
-    are filled with the clip's own room tone (`\\[tts] room_tone`). Chunked and
-    bedded renders are loudness-normalized; `--no-chunk` without a bed ships
-    the provider's own MP3 un-normalized.
-
-    BACKEND: `--tts voxtral|elevenlabs|mlx_audio` voices this render on that
-    backend, whatever the presenter pins or the house uses, with the voice
-    source (presenter clip and transcript, `--clone`, `--voice`) unchanged.
-    `--tts-model` picks the mlx_audio model (needs `--tts mlx_audio`). A
-    preset voice (a presenter's, or the house `[tts] voice`) is refused on a
-    different backend (use `--voice`), as is a clone on elevenlabs.
-
-    SAMPLING: `--temperature`, `--top-p` and `--top-k` override the model's
-    sampling for this render only, and need the render to resolve to
-    mlx_audio. A value the model does not allow is refused.
-
-    SERVER: an mlx_audio render takes the mlx-audio server lock, unloads the
-    other models first and its own afterwards; a busy server is an error.
+    Details: https://github.com/statyk/llama/blob/main/docs/emcee.md
     """
     config = load_config()
     if clone_text is not None and clone is None:
@@ -1200,17 +1037,14 @@ def pieces_cmd(
     dry_run: bool = typer.Option(False, "--dry-run",
                                  help="List the pending pieces and write nothing"),
 ):
-    """Voice transmitter's announcement pieces: piece-<id>.txt -> piece-<id>.mp3.
+    """Voice transmitter's announcement texts: piece-<id>.txt to piece-<id>.mp3.
 
-    Each take is checked (runaway guard, onset, speech present, and a strict
-    transcript comparison via [tts.mlx_audio] stt_model) and re-taken up to
-    --max-takes times; a piece that never passes gets piece-<id>.failed. A
-    piece-<id>.expect file replaces the text the transcript is compared with.
-    Touches no package and takes no station lock; one run at a time (a lock at
-    <emcee root>/pieces.lock; a second run says so and exits 0). It takes the
-    mlx-audio server lock too: if another command holds it, this run says so and
-    exits 0 (the next run retries); otherwise every other loaded model is
-    unloaded first and the models it used afterwards."""
+    Each take is checked against its text and retried; a piece that never passes
+    leaves piece-<id>.failed. Uses the local mlx-audio server, and exits 0 if that
+    is busy, so it is safe to schedule.
+
+    Details: https://github.com/statyk/llama/blob/main/docs/local-tts.md
+    """
     code = pieces_mod.run_command(
         load_config(), folder, presenter, max_takes=max_takes, limit=limit, dry_run=dry_run,
         echo=typer.echo, err=lambda m: typer.echo(m, err=True))
@@ -1490,17 +1324,18 @@ def status_cmd(
         False, "--drifted",
         help="Only shows whose voice now resolves to a different TTS backend, model or sampling; implies --list"),
     no_header: bool = typer.Option(
-        False, "--no-header", help="With --list (or a filter that implies it): per-show table without its header row, for piping; ignored by the summary and --json views"),
+        False, "--no-header", help="With the per-show table: omit the header row, for piping"),
     station_root: Path = typer.Option(
         None, "--station-root",
         help="Override \\[station] root for this invocation"),
 ):
-    """Station status: one row per profile, or `--list` for every show.
+    """Show one row per profile, or --list for every show. Read-only.
 
-    Profiles are effective (a move or artist rule can override llama's).
-    A show pending only for a profile change keeps airing its old voicing
-    until it is re-voiced. TTS drift `(now: ...)` is display-only and never
-    makes a show pending.
+    A show pending only for a profile change keeps airing its old voicing.
+    `(now: ...)` means today's settings would voice it differently; it never makes
+    a show pending.
+
+    Details: https://github.com/statyk/llama/blob/main/docs/emcee.md
     """
     config = load_config()
     root = _resolve_station_root(config, station_root)
@@ -1594,8 +1429,7 @@ def _echo_moves(config: EmceeConfig, moves: Moves, statuses: list[PackageStatus]
 @app.command("move")
 def move_cmd(
     show: str = typer.Argument(
-        None, help="A package directory, or a package's name (or unique substring) under "
-                   "\\[station] root; for --clear also a recorded performance_id or package name"),
+        None, help="A package directory, name or unique substring; with --clear, also a performance id"),
     profile: str = typer.Argument(None, help="The profile to voice this show as"),
     delivered: bool = typer.Option(
         False, "--delivered",
@@ -1605,16 +1439,13 @@ def move_cmd(
     station_root: Path = typer.Option(
         None, "--station-root", help="Override \\[station] root for this invocation"),
 ):
-    """Record, clear or list a one-off profile move (`moves.json`).
+    """Voice one show as another profile, or clear or list such moves.
 
-    `emcee move <show> <profile>` voices that show as `<profile>` from the
-    next `emcee run` on, whatever llama delivered it under; `--delivered`
-    moves it back to llama's profile, which is how one show is exempted from
-    an `\\[assign.artists]` rule. The target needs its own
-    `\\[assign.profiles.<name>]` entry unless it is the delivered profile.
-    Moves are keyed by the manifest's `source.performance_id`, so they
-    survive llama's `--replace-voiced` re-delivery. No LLM or TTS call is
-    made: the show is re-voiced by the next `emcee run`.
+    Takes effect at the next `emcee run`, which re-voices the show. The profile
+    needs its own \\[assign.profiles.<name>] entry. --delivered exempts the show
+    from an artist rule. Moves are kept in moves.json: back it up.
+
+    Details: https://github.com/statyk/llama/blob/main/docs/emcee.md
     """
     if list_moves:
         if show is not None or profile is not None or delivered or clear:
@@ -1847,20 +1678,13 @@ def retitle_cmd(
     yes: bool = typer.Option(False, "--yes", "-y",
                              help="Write without asking (the plan is still printed)"),
 ):
-    """Stamp each voiced package's program title (`dj_audio.title`), no re-voicing.
+    """Copy each profile's on-air title onto its voiced shows, without re-voicing.
 
-    The title is the voicing profile's current `\\[assign.profiles.<p>] title`
-    (null when none), so this also resyncs titles after a config rename. It sets
-    only that key, keeps the manifest's mtime, refuses a manifest not in emcee's
-    exact encoding, and never writes a show awaiting a fix from llama.
+    For use after changing a title in the config. Prints a plan and asks. Refuses
+    while another emcee or llama process runs, and backs up each manifest it
+    changes. Shows awaiting a fix from llama are left alone.
 
-    Order: plan; `Proceed?` (no TTY and no `--yes`: refuse); refuse while any
-    other emcee or llama process runs; take the station lock for the whole
-    write phase; refuse the whole run if any planned manifest changed since
-    the plan; then, per show, a durable backup under
-    `<emcee root>/title-backups/<UTC stamp>/` and the write. Exits 1 when a
-    package was refused, a write was skipped as changed, or the run stopped;
-    awaiting-fix, unchanged and unvoiced packages never affect it.
+    Details: https://github.com/statyk/llama/blob/main/docs/emcee.md
     """
     config = load_config()
     root = _resolve_station_root(config, station_root)
@@ -1932,11 +1756,12 @@ def lock_clear_cmd(
         None, "--station-root", help="Override \\[station] root for this invocation"),
     yes: bool = typer.Option(False, "--yes", "-y", help="Remove it without asking"),
 ):
-    """Remove the station lock, after showing its holder and asking.
+    """Remove a stuck station lock, after showing its holder and asking.
 
-    Only for a lock whose writer is gone (killed, crashed, power loss):
-    nothing else ever breaks a lock. It is removed only if its contents are
-    still the ones shown; this command never takes the lock itself.
+    Only for a lock whose writer is gone (killed, crashed, power loss). Clearing a
+    live lock lets two writers change the same package.
+
+    Details: https://github.com/statyk/llama/blob/main/docs/emcee.md
     """
     config = load_config()
     root = _resolve_station_root(config, station_root)
@@ -2128,9 +1953,10 @@ def presenter_edit(
 ):
     """Edit a presenter; unspecified fields keep their values.
 
-    The edit is validated whole (exactly the rules `presenters/<id>.toml` is
-    loaded with) before an atomic save; any rejection -- validation, a
-    declined transcript, an unreachable server -- leaves the file untouched.
+    The result is validated before saving, and any refusal leaves the file
+    untouched.
+
+    Details: https://github.com/statyk/llama/blob/main/docs/emcee.md
     """
     config = load_config()
     old = load_presenter(config.root, id)  # PresenterError -> main_cli boundary
@@ -2262,8 +2088,7 @@ def presenter_remove(
     force: bool = typer.Option(False, "--force",
                                help="Remove even if an assignment still names this presenter"),
 ):
-    """Delete a presenter's TOML file. Refuses if an assignment still names
-    it as its presenter -- pass --force to remove it anyway."""
+    """Delete a presenter. Refuses while an assignment names it, unless --force."""
     config = load_config()
     root = config.root
     path = root / "presenters" / f"{id}.toml"

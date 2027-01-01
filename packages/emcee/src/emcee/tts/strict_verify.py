@@ -6,7 +6,7 @@ the word.  The tokenizer here is deliberately its own (it spells digits out, so
 
 A piece's text splits into *template* tokens (fixed phrase words and every
 number word) and *name* tokens (everything else).  Template tokens must match
-exactly, in order.  Name tokens are compared phonetically (Shawn's rulings 2026-11-25).  Each
+exactly, in order.  Name tokens are compared phonetically (operator rulings 2026-11-25).  Each
 maximal run of name tokens is a *span* (a title, an artist); spans are paired
 in order and the span count must match.  A paired span compares by ONE
 Metaphone key of its tokens joined with no separator, so Whisper splitting or

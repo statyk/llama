@@ -75,7 +75,7 @@ def require_root(root: Path | None) -> Path:
     if not has_marker:
         raise StationRootError(
             f"station root {root} has no {MARKER} marker -- refusing to treat it as an empty "
-            "library (on hugo a down NFS mount is an ordinary empty directory)")
+            "library (on the playout host a down NFS mount is an ordinary empty directory)")
     return root
 
 
