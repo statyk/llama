@@ -5,6 +5,8 @@ clock Worker) and hugo's transmitter, then verify the phase-1 assumptions. The
 design is `docs/superpowers/specs/2026-10-09-playout-design.md`. **Do not share
 the station publicly until the phase-2 checklist (section 8) passes.**
 
+Updating an existing transmitter install: section 7.7.
+
 ## 0. Preconditions
 
 - A Cloudflare account **dedicated to the station** (phase 2's guard reads
@@ -714,6 +716,28 @@ To switch off, set `enabled = false`. Breaks already planned still air, and the 
 **Promises.** A break names the shows that follow it; the scheduler then places those shows, in order, as named (promises are kept whether announcements are on or off). If a named show can no longer be placed (re-delivery, an `awaiting_fix` mark, a clock edit between the break and the show), the promise is void: planning goes on normally, the show placed at the first mismatched slot is flagged `announcement_broken`, `status` counts it under `promises`, and `announce-promise` alerts. Nothing airs wrong because of it beyond the announcement having been inaccurate.
 
 **Alert codes** (7.1): `announce-config`, `announce-pieces`, `announce-assembly`, `announce-promise`. None of them stops planning or rendering.
+
+### 7.7 Updating transmitter
+
+The routine update, on hugo as `<user>`. Updating the checkout does not touch the running service; the new code takes over at the restart.
+
+1. **Update the code.** The install is editable, so `pip install` matters only when dependencies changed; it is harmless otherwise.
+   ```
+   cd <repo> && git pull && git log -1 --oneline
+   ~/.venvs/transmitter/bin/pip install -e packages/transmitter
+   ```
+2. **Check before restarting** (both read-only). On an error, don't restart: the old build keeps running.
+   ```
+   set -a; . /etc/transmitter/<user>.env; set +a
+   ~/.venvs/transmitter/bin/transmitter schedule --days 1
+   ~/.venvs/transmitter/bin/transmitter library
+   ```
+3. **Restart:** `sudo systemctl restart transmitter@<user>`.
+4. **Verify:** `systemctl status transmitter@<user>` (active, no climbing restart count) and `~/.venvs/transmitter/bin/transmitter status`. A quiet journal is normal (`sudo journalctl -u transmitter@<user>`): only events are logged.
+
+**New config or clock keys go in after the restart**, since older builds reject keys they don't know; remove them before a rollback. Edit the clock through a draft (7.2). To roll back, read 7.5 first, then check out the older commit and repeat from the `pip install` in step 1.
+
+If `packages/transmitter/systemd/transmitter@.service` changed, then before the restart also run `sudo cp <repo>/packages/transmitter/systemd/transmitter@.service /etc/systemd/system/ && sudo systemctl daemon-reload` (not the rest of 6.1 step 2, which would overwrite the env file). Redo any `ExecStart` edit you made in the installed copy.
 
 ## 8. Phase-2 verification checklist
 

@@ -1057,6 +1057,14 @@ carry llama-written `dj_notes`/`dj_audio` blocks, are seen as `ready` by
 re-spend on your existing library. Only shows delivered *after* the cut,
 still `pending`, are affected by the silent-ignore above.
 
+## transmitter and antenna: playout
+
+`transmitter` airs the delivered packages as a live stream, and `antenna/` is
+its Cloudflare side. Setup and operation are in
+[docs/playout-setup.md](docs/playout-setup.md); to update a running transmitter,
+see [Updating transmitter](docs/playout-setup.md#77-updating-transmitter). For
+alerts, see [docs/playout-incident-runbook.md](docs/playout-incident-runbook.md).
+
 ## Licensing
 
 Both llama and emcee are licensed under **GPL-3.0-or-later**; see
