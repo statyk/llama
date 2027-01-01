@@ -212,7 +212,7 @@ def _print_artists(rows: list[dict]) -> None:
 
 
 ADJUDICATE_HELP = ("Judge a show that ends held with the adjudicator "
-                   "(default: [adjudicate] enabled)")
+                   "(default: \\[adjudicate] enabled)")
 
 
 def _pace(config, wait: bool | None, max_wait: str | None,
@@ -1076,9 +1076,7 @@ def get(
                                          "lower-scored shows never shortlist (default 6.0); "
                                          "query mode only"),
     year_cap: float = typer.Option(None, "--year-cap", min=0.0, max=1.0,
-                                   help="Max share of the shortlist one year may hold "
-                                        "(default 1.0 = scores decide the year mix; "
-                                        "set low for an era tour); query mode only"),
+                                   help="Max share of the shortlist one year may hold (default 1.0 = no limit); query mode only"),
     full_rationale: bool = typer.Option(False, "--full-rationale",
                                         help="Show each shortlisted show's full selection "
                                              "rationale (default: first few lines)"),
@@ -1094,10 +1092,14 @@ def get(
     adjudicate: bool = typer.Option(None, "--adjudicate/--no-adjudicate",
                                     help=ADJUDICATE_HELP),
 ):
-    """Acquire: find, vet, research, and package shows -- one-off (QUERY) or
-    a standing profile (--profile NAME). --plan stops after the shortlist
-    prints and parks the session for `llama run approve`/`llama run rm`
-    instead of processing it."""
+    """Find, vet, research and package shows.
+
+    Give a one-off QUERY, or --profile NAME for a standing profile. Makes LLM
+    calls. --plan stops after the shortlist and parks the session for `llama run
+    approve` (or `llama run rm`).
+
+    Details: https://github.com/statyk/llama/blob/main/docs/llama.md
+    """
     if bool(query) == bool(profile):
         typer.echo("give exactly one of QUERY or --profile", err=True)
         raise typer.Exit(1)
@@ -1132,9 +1134,9 @@ def artists(
     query: str = typer.Argument(None, help="Natural-language artist query (omit to list by catalog size)"),
     limit: int = typer.Option(20, "--limit", help="Max artists to show"),
     min_recordings: int = typer.Option(None, "--min-recordings",
-                                       help="Junk filter floor (default from [artists] config)"),
+                                       help="Junk filter floor (default from \\[artists] config)"),
     min_downloads: int = typer.Option(None, "--min-downloads",
-                                      help="Junk filter floor (default from [artists] config)"),
+                                      help="Junk filter floor (default from \\[artists] config)"),
     include_junk: bool = typer.Option(False, "--include-junk", help="Skip the junk filter entirely"),
     refresh: bool = typer.Option(False, "--refresh", help="Force an artist index rebuild"),
 ):
@@ -1294,10 +1296,7 @@ def run_resume(
     session: str = typer.Argument(None, help="Session id, unique substring, or path"),
     all_runs: bool = typer.Option(
         False, "--all",
-        help="Resume every safely resumable session in one pass, oldest first: "
-             "paused past its reset, or incomplete with only download/archive "
-             "failures. Skips the rest with a reason. Implies --auto and "
-             "defaults to --no-wait"),
+        help="Resume every session that is safe to run unattended, oldest first; implies --auto and --no-wait"),
     auto: bool = typer.Option(True, "--auto/--interactive"),
     full_rationale: bool = typer.Option(False, "--full-rationale",
                                         help="Show each shortlisted show's full selection "
@@ -1315,10 +1314,13 @@ def run_resume(
     adjudicate: bool = typer.Option(None, "--adjudicate/--no-adjudicate",
                                     help=ADJUDICATE_HELP),
 ):
-    """Resume a crashed or incomplete session from its artifacts (stages
-    skip work already done), or with --all every session that is safe to
-    resume unattended. To force a stage re-run (run-wide or per-show), use
-    `llama redo --run`."""
+    """Resume a paused, crashed or incomplete session.
+
+    Finished stages are skipped. --all resumes every session that is safe to run
+    unattended. To force a stage to re-run, use `llama redo --run`.
+
+    Details: https://github.com/statyk/llama/blob/main/docs/llama.md
+    """
     if (session is None) == (not all_runs):
         typer.echo("give a session to resume, or --all (not both)", err=True)
         raise typer.Exit(1)
@@ -1494,9 +1496,7 @@ def run_rm(
     session: str = typer.Argument(..., help="Session id, unique substring, or path"),
     yes: bool = typer.Option(False, "--yes", help="Skip the confirmation prompt"),
 ):
-    """Discard a session directory. Shows it already processed are untouched
-    (they live in shows/ and carry provenance) -- sessions have no ledger
-    history of their own."""
+    """Discard a session directory. Shows it already processed are untouched."""
     config, _, _ = _setup()
     ws = _resolve_run(config, session)
     # Held through rmtree, so nothing can start on the run while it goes.
@@ -2554,10 +2554,10 @@ def show(
     tracks: bool = typer.Option(False, "--tracks", help="List the show's tracks (numbered)"),
     as_json: bool = typer.Option(False, "--json", help="Machine-readable output"),
 ):
-    """Inspect one show: identity, overrides, stage ages, and archive URL.
-    Strictly read-only — never prompts, never edits. Use `llama fix` to edit
-    overrides or resolve a hold, and `llama triage` for the interactive
-    walkthrough."""
+    """Inspect one show: recording, overrides, stages and flags. Read-only.
+
+    Edit it with `llama fix`; resolve holds with `llama triage`.
+    """
     config, _, ledger = _setup()
     entry = _resolve_show(config, ledger, name)
     if as_json:
@@ -2614,9 +2614,9 @@ _PIPELINE_REDO_CHEATSHEET = [
 @app.command(rich_help_panel="Watch",
              short_help="Print the stages, states, and redo cheat-sheet (static, read-only).")
 def pipeline():
-    """Teaching command: print the stage flow, the derived states, and the
-    redo cheat-sheet. Static text, read-only -- no config, no I/O, never
-    prompts, never writes."""
+    """Print the stage flow, the derived states and a redo cheat-sheet.
+    Static text; reads and writes nothing.
+    """
     typer.echo(_PIPELINE_FLOW)
     typer.echo()
     typer.echo("Stages:")
@@ -2646,10 +2646,8 @@ def pipeline():
                         "and what fits.")
 def pacing() -> None:      # shadows nothing: cli.py imports the pacing module
                            # as `_pacing`, deliberately
-    """Show the usage meters, the learned per-show cost, and what fits.
-
-    Read-only, in the shape of `llama pipeline`. Run it before launching to
-    decide whether a run fits in the current window.
+    """Show the usage meters, the learned per-show cost, and how many shows fit.
+    Read-only. Run it before starting a large run.
     """
     config = load_config(_config_path)   # the callback's --config, not the default
     pace = pace_options(config)
@@ -3103,25 +3101,20 @@ def deliver(
         help="Selector: shows acquired by this standing profile (exact name; repeatable)"),
     fixed: bool = typer.Option(
         False, "--fixed",
-        help="Selector: shows re-processed since their station copy was marked "
-             "awaiting fix (station marked, library fixed)"),
+        help="Selector: shows re-processed since their station copy was marked awaiting fix"),
     yes: bool = typer.Option(False, "--yes", help="Skip the confirmation prompt for a batch"),
     replace_voiced: bool = typer.Option(
         False, "--replace-voiced",
-        help="Replace a destination emcee has already voiced with a fresh, "
-             "unvoiced copy (discards its DJ script and audio); one named show "
-             "only, never a selector"),
+        help="Replace one named show's voiced station copy; DISCARDS its DJ script and audio"),
 ):
-    """Copy a show package to the station's watched folder and record delivery.
+    """Copy a show package to the station folder and record the delivery.
 
-    Requires a clean package: packaged, file-complete, and not held for
-    review. None of these three legs is overridable. A destination emcee has
-    already voiced is refused (re-delivering would un-voice it) unless
-    --replace-voiced, which swaps in a fresh, unvoiced copy and takes one
-    named show only, never a selector. A station copy marked awaiting fix is
-    always replaced wholesale, which clears the mark; on a voiced one,
-    --replace-voiced refuses when the re-processed show equals it (keep the
-    voicing with `llama clear-mark`).
+    The show must be packaged, complete, and not held for review. A destination
+    emcee has already voiced is refused, unless --replace-voiced, which DISCARDS
+    the station's DJ script and audio for that one show. After a delivery the
+    library's own copy of the audio is dropped.
+
+    Details: https://github.com/statyk/llama/blob/main/docs/llama.md
     """
     from llama.cli_select import build_selector
 
@@ -3281,20 +3274,15 @@ def clear_mark_cmd(
     name: str = typer.Argument(..., help="Show slug, unique substring, or path"),
     accept_change: bool = typer.Option(
         False, "--accept-change",
-        help="Clear even though the station copy differs from the re-processed show "
-             "(you judge the change cosmetic); the station copy airs as it is"),
+        help="Clear the mark even though the copies differ; the station copy airs as it is"),
 ):
-    """Clear the `awaiting_fix` mark on one VOICED station copy without
-    re-delivering it, so its voicing is kept.
+    """Clear the awaiting-fix mark on one voiced station copy, keeping its voicing.
 
-    Refuses (writing nothing) unless the station copy is marked and voiced, the
-    show was re-processed since it was marked and is not held, the library
-    package is the one that processing built, and the library and station
-    manifests agree on the recording, venue, city, date, track list, titles,
-    set labels, segues and set breaks (or --accept-change), and no emcee is
-    running. An unvoiced copy is re-delivered instead (`llama deliver`). After
-    clearing, the library audio is purged as deliver purges it; after
-    --accept-change with a different track list it is kept.
+    Writes nothing unless the show was re-processed after it was marked and still
+    matches the station copy (or --accept-change). An unvoiced copy is re-delivered
+    with `llama deliver` instead. Refuses while emcee is running.
+
+    Details: https://github.com/statyk/llama/blob/main/docs/llama.md
     """
     config, _, ledger = _setup()
     entry = _resolve_show(config, ledger, name)
@@ -3807,10 +3795,7 @@ def fix(
         None, "--unexclude", help="Remove filenames (or track numbers) from overrides.exclude"),
     include: list[str] = typer.Option(
         None, "--include",
-        help="Re-admit a file missing from the track list: an x-handle from "
-             "`llama show <show> --tracks` (e.g. x1) or the source filename. "
-             "A junk-filter drop is added to overrides.include; a row you "
-             "excluded yourself is un-excluded instead."),
+        help="Re-admit a dropped file: its x-handle from `llama show <show> --tracks`, or its filename"),
     set_venue: str = typer.Option(None, "--set-venue", help="Force overrides.venue"),
     set_city: str = typer.Option(None, "--set-city", help="Force overrides.city"),
     set_date: str = typer.Option(None, "--set-date", help="Force overrides.date (YYYY-MM-DD)"),
@@ -3824,17 +3809,12 @@ def fix(
         False, "--clear-set-breaks", help="Clear the set-breaks override"),
     set_encore: str = typer.Option(
         None, "--set-encore",
-        help="Mark the encore: it begins after track N (same convention as --set-breaks). "
-             "On a multi-set show, combine with --set-breaks -- the override path replaces "
-             "alignment entirely rather than adding to it, so --set-encore alone flattens "
-             "every earlier set into set 1. Any structure override loses every segue; "
-             "combining the flags does not bring segues back."),
+        help="The encore begins after track N. Combine with --set-breaks on a multi-set show, or earlier sets are flattened"),
     clear_encore: bool = typer.Option(
         False, "--clear-encore", help="Clear the encore override"),
     recording: str = typer.Option(
         None, "--recording",
-        help="Pin the recording to use: an archive.org identifier among the show's "
-             "considered recordings (`llama show` lists them). Redoes from select"),
+        help="Pin the recording to use, by archive.org identifier (`llama show` lists them)"),
     clear_recording: bool = typer.Option(
         False, "--clear-recording", help="Remove the recording pin. Redoes from select"),
     clear_include: list[str] = typer.Option(
@@ -3846,24 +3826,24 @@ def fix(
              "confirmation, write them all into overrides.titles at once"),
     untitled: bool = typer.Option(
         False, "--untitled",
-        help="For a tape with no resolved titles: on one confirmation, title every "
-             "track 'Untitled (track N)', set narration vague and one set, and "
-             "overrule any remaining flags. Cannot be combined with other edit flags"),
+        help="For a tape with no titles at all: name every track 'Untitled (track N)' and clear the hold, after confirming"),
     narration: NarrationMode = typer.Option(
-        None, "--narration", help="vague clears the hold; full resets narration and re-briefs (a hold of briefing flags alone clears if the new briefing passes)"),
+        None, "--narration", help="vague: no song names or set claims, clears the hold; full: normal briefing"),
     overrule: bool = typer.Option(
         False, "--overrule", help="Overrule a held show: clear needs-review and its flags"),
     no_run: bool = typer.Option(
         False, "--no-run", help="Stage the resolving redo instead of running it now"),
     allow_download: bool = typer.Option(
         False, "--allow-download",
-        help="Re-package without the strict station reuse, downloading whatever no "
-             "copy pairs (for a delivered show whose station copy is gone or cannot "
-             "be paired)"),
+        help="Download audio when the delivered show's station copy cannot be reused"),
 ):
-    """Edit one show's overrides.json / resolve its hold, then auto-run the
-    correct redo (earliest-affected stage wins on combos). --no-run stages
-    the redo instead of running it."""
+    """Correct one show, or resolve its hold, then re-run the affected stages.
+
+    Edits are saved and survive later redos. --no-run saves the edit without
+    re-running. See `llama show <show> --tracks` for track numbers.
+
+    Details: https://github.com/statyk/llama/blob/main/docs/llama.md
+    """
     config, ia, ledger = _setup()
     entry = _resolve_show(config, ledger, name)
     sws = entry.ws
@@ -4258,11 +4238,14 @@ def triage(
         [], "--profile", autocompletion=_complete_profile,
         help="Selector: shows acquired by this standing profile (exact name; repeatable)"),
 ):
-    """Interactively walk shows for resolution (default: held shows) —
-    exclude tracks, edit metadata, accept vague narration, overrule the
-    hold, or (only on a hold flagged "unresolved track titles") suggest
-    titles from the setlist correspondence, confirm, and adopt them all at
-    once. Always interactive: requires a TTY."""
+    """Walk the held shows one by one and resolve each at a prompt.
+
+    Exclude or re-admit tracks, edit metadata, accept vague narration, overrule
+    the hold, adopt suggested titles, or accept a stored adjudicator proposal.
+    Needs a terminal.
+
+    Details: https://github.com/statyk/llama/blob/main/docs/llama.md
+    """
     if not sys.stdin.isatty():
         typer.echo("triage is interactive; use 'llama status' or 'llama show' "
                    "for scripted reads", err=True)
@@ -4370,9 +4353,7 @@ def redo(
                                    help="Stage to re-run from: select|gather|research|vet|"
                                         "brief|package (search|winnow valid only with --run)"),
     run: str = typer.Option(None, "--run",
-                            help="Session scope: redo a whole run's shows (with a show-level "
-                                 "--from), or rebuild that run's candidates/shortlist (--from "
-                                 "search|winnow). Exclusive with a show name or other selectors."),
+                            help="Redo a whole session's shows, or with --from search|winnow rebuild its shortlist"),
     redo_research: bool = typer.Option(False, "--redo-research",
                                        help="Also drop research.md (kept by default)"),
     held: bool = typer.Option(False, "--held", help="Selector: include held shows"),
@@ -4386,14 +4367,18 @@ def redo(
     yes: bool = typer.Option(False, "--yes", help="Skip the confirmation prompt for a batch"),
     allow_download: bool = typer.Option(
         False, "--allow-download",
-        help="One named show only: re-package without the strict station reuse, "
-             "downloading whatever no copy pairs (for a delivered show whose station "
-             "copy is gone or cannot be paired)"),
+        help="One named show only: download audio when the delivered show's station copy cannot be reused"),
     adjudicate: bool = typer.Option(None, "--adjudicate/--no-adjudicate",
                                     help=ADJUDICATE_HELP),
 ):
-    """Re-run one show (--from STAGE), a selector batch, or a whole
-    --run session -- the single re-execution verb (spec §7.1)."""
+    """Re-run one show, a selection, or a whole session from a stage.
+
+    Drops that stage's output and everything after it. With --run and --from
+    search or winnow it rebuilds the shortlist and discards the approvals on it.
+    --redo-research deletes the show's research.md.
+
+    Details: https://github.com/statyk/llama/blob/main/docs/llama.md
+    """
     from llama.cli_select import build_selector
 
     other_selector = any([held, packaged, state, artist, profile])
@@ -4480,8 +4465,7 @@ def reapply(
              "check `llama show <name>` first"),
     allow_download: bool = typer.Option(
         False, "--allow-download",
-        help="one named delivered show only: download audio from archive.org when the "
-             "station copy cannot be re-used"),
+        help="One named show only: download audio when the delivered show's station copy cannot be reused"),
     with_gather_llm: bool = typer.Option(
         False, "--with-gather-llm",
         help="also re-process a show whose replay needs gather's own LLM calls "
@@ -4489,22 +4473,20 @@ def reapply(
     seven_day_ceiling: float = typer.Option(
         None, "--seven-day-ceiling", min=0, max=100,
         help="--from-list only: pause when the weekly meter passes this percent "
-             "(overrides [pacing] seven_day_ceiling for this run)"),
+             "(overrides \\[pacing] seven_day_ceiling for this run)"),
     stop_at_points: int = typer.Option(
         None, "--stop-at-points", min=1,
         help="--from-list only: stop once the 5-hour meter has moved this many points "
              "within one window (a trial block)"),
 ):
-    """Re-process shows in place with exactly the replay harness's
-    computation: gather and vet offline from the cache and the stored vetting
-    extraction, the stored briefing reused when it still holds (else one fresh
-    brief), then the package, with show.json written last. Held, briefed,
-    packaged and delivered shows; one whose change is invisible on air commits
-    show.json only (label-only / unchanged). A delivered show re-uses the station
-    copy's audio and refuses rather than download it (see --allow-download). A
-    show that needs any other LLM call is reported as needs-llm and left
-    untouched, unless --with-gather-llm lets it call gather's own LLM touchpoints
-    (a dry run never does)."""
+    """Re-process shows in place, with no new search or research.
+
+    For shows whose result would change under newer code; see the replay harness
+    in the docs. Never delivers. Start with --dry-run. Re-running the same list
+    resumes where it stopped.
+
+    Details: https://github.com/statyk/llama/blob/main/docs/llama.md
+    """
     from llama import reapply as reapply_mod
 
     if names and from_list is not None:
@@ -4970,10 +4952,14 @@ def adjudicate(
     no_pacing: bool = typer.Option(False, "--no-pacing",
                                    help="Do not pause for the usage window"),
 ):
-    """Judge held shows with the adjudicator: a verdict that passes the policy gate is
-    applied (one unit, whole-show re-checked) and the show re-processed; anything else is
-    stored as a proposal (`llama triage` or --accept applies it). Paced like `reapply`;
-    re-run the same command to continue."""
+    """Judge held shows with one LLM call each.
+
+    A verdict that passes the policy gate is applied and the show re-processed.
+    Anything else is stored as a proposal, for `llama triage` or --accept.
+    Re-run the same command to continue after a pause.
+
+    Details: https://github.com/statyk/llama/blob/main/docs/llama.md
+    """
     from llama.adjudicator import report, runner
     from llama.adjudicator.record import read_record as read_adjudication
     from llama import reapply as reapply_mod
@@ -5163,14 +5149,14 @@ def rm(
         help="Selector: shows acquired by this standing profile (exact name; repeatable)"),
     yes: bool = typer.Option(False, "--yes", help="Skip the confirmation prompt"),
 ):
-    """Delete a show's directory -- the one irreversible local operation, so
-    it confirms by default (`--yes` skips). History is left untouched
-    unless you say otherwise: `--forget` purges every ledger row for this
-    performance (re-eligible again); `--suppress` instead appends a
-    reversible `rejected` row (undo with `llama unsuppress <performance-id>`);
-    the two are mutually exclusive. A selector batches the same over every
-    match (shared selector layer, held opt-in required -- see `--held`; a
-    positional show is deleted regardless of held state, same as `redo`).
+    """Delete a show's directory. This cannot be undone.
+
+    It asks first (--yes skips). History is kept unless you say otherwise:
+    --forget erases it, so the show can be offered again; --suppress records a
+    rejection, so it never is (undo with `llama unsuppress`). Copies already at
+    the station are not touched.
+
+    Details: https://github.com/statyk/llama/blob/main/docs/llama.md
     """
     from llama.cli_select import build_selector
 
@@ -5253,11 +5239,10 @@ def _resolve_pid(config, ledger, name: str) -> str:
              short_help="Skip a performance in future gets (reversible `rejected` row).")
 def suppress(name: str = typer.Argument(
     ..., help="Show slug, unique substring, path, or a raw collection/date\\[/eN] performance id")):
-    """Write a reversible `rejected` history row -- without touching anything
-    on disk -- so the performance is skipped by future gets. Resolves an
-    on-disk show like other acting commands; a raw performance id also works
-    for a performance that isn't (or is no longer) on disk. No confirmation
-    prompt -- undo any time with `llama unsuppress <performance-id>`.
+    """Never offer a performance again. Undo with `llama unsuppress`.
+
+    Adds a rejection to the history; nothing on disk changes. A performance id
+    works for a show that is not on disk.
     """
     config, _, ledger = _setup()
     pid, artist, show_date, venue = _resolve_pid_and_metadata(config, ledger, name)
@@ -5273,9 +5258,8 @@ def suppress(name: str = typer.Argument(
              short_help="Undo a suppress: remove the `rejected` row (eligible again).")
 def unsuppress(name: str = typer.Argument(
     ..., help="Show slug, unique substring, path, or a raw collection/date\\[/eN] performance id")):
-    """Remove a `rejected` history row written by `suppress` (or `rm
-    --suppress`), making the performance eligible again. A clean no-op
-    (still exit 0) when there is nothing to remove.
+    """Undo `llama suppress` (or `rm --suppress`), so the show can be offered again.
+    Does nothing if there is no rejection to remove.
     """
     config, _, ledger = _setup()
     pid = _resolve_pid(config, ledger, name)
@@ -5389,10 +5373,11 @@ def status(
                                     "(exclusive of selectors/--all)"),
     as_json: bool = typer.Option(False, "--json", help="Machine-readable output"),
 ):
-    """Every show and its state, held-for-review first. Read-only — never
-    prompts, never writes. Shows only, one row per show on stdout, so it
-    pipes (`llama status --packaged --profile funk | awk '{print $1}'`);
-    sessions needing attention are `llama run list`'s."""
+    """List every show and its state, held shows first. Read-only.
+
+    One row per show on stdout, for piping. Sessions needing attention are in
+    `llama run list`.
+    """
     import json as _json
 
     from llama.catalog import iter_shows
@@ -5502,12 +5487,13 @@ def audio_prepass_cmd(
                                          "'skipped: unchecked drop' rows"),
     slug: list[str] = typer.Option(None, "--slug", help="Only these shows (repeatable)"),
 ):
-    """Fill each library show's audio-check verdict cache before the junk-drop rollout's arm.
+    """Cache music-or-not verdicts for junk-titled tracks, before a bulk clean-up.
 
-    Classifies every junk-titled track (from the station copy when it pairs and its
-    length checks, else from archive.org) and writes only `<show>/audio-check.json`
-    and `OUT/summary.json`. Resumable: current cached verdicts are not recomputed.
-    Exits 3, writing nothing, when the classifier cannot load."""
+    Reads audio from the station copy when it matches, else from archive.org.
+    Writes only each show's audio-check.json and OUT/summary.json. Resumable.
+
+    Details: https://github.com/statyk/llama/blob/main/docs/llama.md
+    """
     from llama.audio_check import prepass
 
     config, ia, _ledger = _setup()
@@ -5659,9 +5645,7 @@ def profile_add(
                                     help="Quality floor (0-10) on the LLM review score; "
                                          "lower-scored shows never shortlist (default 6.0)"),
     year_cap: float = typer.Option(None, "--year-cap", min=0.0, max=1.0,
-                                   help="Max share of this profile's shortlist one year "
-                                        "may hold (default 1.0 = scores decide; set low "
-                                        "for an era tour)"),
+                                   help="Max share of this profile's shortlist one year may hold (default 1.0 = no limit)"),
     artists: str = typer.Option(None, "--artists",
                                 help="Pin artists (comma-separated names). Pins are added to "
                                      "the LLM-matched roster; with --fixed the roster is "
@@ -5737,12 +5721,13 @@ def profile_artists(
     similar_limit: int = typer.Option(None, "--similar-limit", min=1, max=20,
                                       help="Max similar artists to add (1-20)"),
 ):
-    """Show or edit a profile's pinned and excluded artists and roster flags.
+    """Show or edit a profile's pinned and excluded artists.
 
-    Options apply in this order whatever the argv order (--set, --add, --remove,
-    --exclude, --unexclude, then the flags) and the profile is validated and saved
-    once, on the final state; any refusal writes nothing. Only the named fields
-    change, but comments and key order in the profile file are not preserved."""
+    With no options it prints them. A refused edit writes nothing. Comments in the
+    profile file are not preserved.
+
+    Details: https://github.com/statyk/llama/blob/main/docs/llama.md
+    """
     config, ia, _ = _setup()
     profile = load_profile(config.root, name)
     c = profile.criteria
@@ -5833,8 +5818,7 @@ def profile_list():
 
 @profile_app.command("show")
 def profile_show(name: str = typer.Argument(...)):
-    """Inspect one profile: criteria, count, pins, excludes and roster flags.
-    Strictly read-only -- never prompts, never edits. No LLM call."""
+    """Inspect one profile: criteria, count, pins, excludes and flags. Read-only."""
     config, _, _ = _setup()
     profile = load_profile(config.root, name)   # ProfileError -> main_cli boundary
     c = profile.criteria
@@ -5873,9 +5857,9 @@ def history_list(
                              help="Every ledger row, not just each performance's latest disposition"),
     as_json: bool = typer.Option(False, "--json", help="Machine-readable output"),
 ):
-    """Dispositions for shows no longer on disk; the library covers what's on
-    disk. Collapses to one row per performance (its latest disposition) by
-    default -- `--log` shows the full append-only trail instead."""
+    """List what happened to each performance: delivered, rejected, selected.
+    One row per performance, its latest; --log shows every row.
+    """
     import json as _json
 
     _, _, ledger = _setup()
